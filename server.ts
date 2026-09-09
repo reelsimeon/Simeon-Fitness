@@ -1,0 +1,825 @@
+import express from "express";
+import path from "path";
+import fs from "fs";
+import { createServer as createViteServer } from "vite";
+import { GoogleGenAI } from "@google/genai";
+import dotenv from "dotenv";
+
+dotenv.config();
+
+const app = express();
+app.use(express.json());
+const PORT = 3000;
+
+// Lazy initialization of Gemini client
+let geminiClient: GoogleGenAI | null = null;
+function getGemini(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return null;
+  }
+  if (!geminiClient) {
+    geminiClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        }
+      }
+    });
+  }
+  return geminiClient;
+}
+
+// Health check route
+app.get("/api/health", (_req, res) => {
+  res.json({
+    status: "ok",
+    hasApiKey: Boolean(process.env.GEMINI_API_KEY),
+    timestamp: new Date().toISOString()
+  });
+});
+
+// AI Endpoint: Generate Subscriber Welcome Pack & 7-Day Plan
+app.post("/api/ai/subscriber-welcome", async (req, res) => {
+  try {
+    const { name, goal, fitnessLevel, dietaryPreferences } = req.body;
+    const clientName = name || "Valued Subscriber";
+    const clientGoal = goal || "Fat Loss & Core Definition";
+    const level = fitnessLevel || "Beginner";
+    const diet = dietaryPreferences || "Standard Nigerian (Swallows, Soups, Rice, Beans)";
+
+    const ai = getGemini();
+    if (!ai) {
+      // Return high-quality curated fallback if API key is not yet set
+      return res.json({
+        success: true,
+        isAiGenerated: false,
+        welcomeMessage: `Ẹ Káàbọ̀ to Coach Simeon's VIP Squad, ${clientName}! As an active subscriber, you now receive prioritized coaching, customized Nigerian meal portions, and weekly workout progression designed for your ${clientGoal} goal.`,
+        sevenDayPlan: [
+          {
+            day: "Day 1 (Monday)",
+            focus: "Full-Body Metabolic Ignition & Hydration",
+            workout: "15-min Goblet Squats + Push-ups + Jumping Jacks (3 sets of 12)",
+            meals: "Breakfast: 3 Boiled eggs + 1 slice whole wheat bread. Lunch: Moi-Moi with small grilled fish. Dinner: Vegetable Okro soup with 1 medium wrap of Oat Swallow (light oil).",
+            waterTarget: "3.0 Litres"
+          },
+          {
+            day: "Day 2 (Tuesday)",
+            focus: "Upper Body & Posture Alignment",
+            workout: "Dumbbell Bent-Over Rows + Band Pull-Aparts + Overhead Press (4 sets)",
+            meals: "Breakfast: Warm pap or Quaker oats with skim milk + 2 boiled egg whites. Lunch: Jollof rice (1 fist portion) with generous skinless peppered chicken breast and cucumber salad. Dinner: Steamed fish pepper soup with uziza leaves.",
+            waterTarget: "2.8 Litres"
+          },
+          {
+            day: "Day 3 (Wednesday)",
+            focus: "Active Recovery & Core Flat-Belly Focus",
+            workout: "30-min brisk outdoor compound walk or ghost skipping + 3 sets of 45-sec forearm planks.",
+            meals: "Breakfast: Garden egg salad with light peanut butter dip. Lunch: Beans porridge cooked with dry fish, crayfish, and spinach (limit palm oil to 1 tbsp). Dinner: Grilled tilapia with steamed greens.",
+            waterTarget: "3.2 Litres"
+          },
+          {
+            day: "Day 4 (Thursday)",
+            focus: "Lower Body Glute & Leg Power",
+            workout: "Romanian Deadlifts (RDLs) + Reverse Lunges + Glute Bridges with band (3 sets of 12 reps)",
+            meals: "Breakfast: Scrambled eggs with onions, peppers, and 1 boiled sweet potato. Lunch: Brown rice or Ofada rice with ayamase (lean meat only). Dinner: Light Egusi soup (plenty ugwu leaves) with small portion of poundo yam or plantain flour.",
+            waterTarget: "3.0 Litres"
+          },
+          {
+            day: "Day 5 (Friday)",
+            focus: "High-Intensity Functional Sweat",
+            workout: "20-second Mountain Climbers, 20-second Squat Jumps, 20-second High Knees (4 rounds)",
+            meals: "Breakfast: Protein shake or smoothie (banana, groundnuts, milk). Lunch: Asun or grilled beef (lean cut) with sliced cabbage and bell peppers. Dinner: Edikaikong soup with cow leg/fish.",
+            waterTarget: "3.2 Litres"
+          },
+          {
+            day: "Day 6 (Saturday)",
+            focus: "Coach Simeon Weekend Long Cardio & Mobility",
+            workout: "45-min Compound Jog or fast-paced march + 15-min hip flexor and hamstring mobility.",
+            meals: "Breakfast: Akara (3-4 small balls made with minimal oil) + unsweetened herbal tea or ginger water. Lunch: Yam porridge with shredded pumpkin leaves and dry catfish. Dinner: Fresh fruit bowl (watermelon, pawpaw) + boiled eggs.",
+            waterTarget: "3.5 Litres"
+          },
+          {
+            day: "Day 7 (Sunday)",
+            focus: "Mindset, Sleep Restoration & Next Week Planning",
+            workout: "Light stretching, deep diaphragm breathing, 10,000 restful steps.",
+            meals: "Mindful family meal. Enjoy your Sunday rice with clean portion control: half plate greens/salad, quarter plate protein, quarter plate starch.",
+            waterTarget: "2.5 Litres"
+          }
+        ],
+        coachAdvice: "Consistency beats intensity every single time. Don't worry about perfection in your first week; focus on completing your water target and logging each movement."
+      });
+    }
+
+    const prompt = `You are Coach Simeon, a passionate, highly qualified Nigerian fitness coach and wellness expert.
+Generate a tailored 7-day personalized VIP fitness and Nigerian meal schedule for a new paying subscriber:
+- Subscriber Name: ${clientName}
+- Primary Goal: ${clientGoal}
+- Fitness Level: ${level}
+- Dietary Culture: ${diet}
+
+Return your response in clean JSON format matching this exact schema:
+{
+  "welcomeMessage": "Warm, authentic Nigerian coach welcome acknowledging their payment and commitment (use friendly Pidgin/English warmth like 'Ẹ Káàbọ̀' or 'Let\\'s do this!')",
+  "sevenDayPlan": [
+    {
+      "day": "Day 1 (Monday)",
+      "focus": "Core focus",
+      "workout": "Exact exercises with sets/reps adapted for their level",
+      "meals": "Realistic Nigerian breakfast, lunch, and dinner with precise portion control advice",
+      "waterTarget": "e.g. 3.0 Litres"
+    }
+    // Days 1 through 7
+  ],
+  "coachAdvice": "Golden tip from Coach Simeon on form, hydration, avoiding junk, and mental discipline."
+}`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-3.8-flash",
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json"
+      }
+    });
+
+    const responseText = response.text || "{}";
+    let parsedData;
+    try {
+      parsedData = JSON.parse(responseText);
+    } catch {
+      parsedData = { welcomeMessage: responseText };
+    }
+
+    return res.json({
+      success: true,
+      isAiGenerated: true,
+      ...parsedData
+    });
+  } catch (err: any) {
+    console.error("AI subscriber welcome error:", err);
+    res.status(500).json({ error: "Failed to generate AI plan", details: err.message });
+  }
+});
+
+// AI Endpoint: Generate Today's Automated VIP Tip (for subscribers / WhatsApp broadcast)
+app.post("/api/ai/daily-vip-tip", async (req, res) => {
+  try {
+    const { category, subscriberGoal } = req.body;
+    const cat = category || "Workout & Form Precision";
+    const goal = subscriberGoal || "All-Round Fitness";
+
+    const ai = getGemini();
+    if (!ai) {
+      // Fallback
+      return res.json({
+        success: true,
+        isAiGenerated: false,
+        tip: {
+          title: "The Palm Oil & Portion Rule for Local Soups",
+          category: "Nutrition",
+          greeting: "Good morning VIP Champion! Here is your daily coaching nugget from Coach Simeon.",
+          insight: "Nigerian soups (Egusi, Ogbono, Edikaikong) are packed with micronutrients and fiber, but the hidden calories come from excessive palm oil and fatty meat cuts. 1 tablespoon of palm oil is roughly 120 calories. Reducing to 1-2 cooking spoons for a full pot keeps the flavor while cutting hundreds of unwanted calories!",
+          actionChallenge: "Today, request your soup with extra vegetables (ugwu or waterleaf) and measure your swallow to the size of your clenched fist.",
+          broadcastReadyText: `⚡ *COACH SIMEON VIP DAILY DROP* ⚡\n\n🎯 *Topic:* Palm Oil & Soup Mastery for ${goal}\n\n💡 *Coach's Insight:* Don't avoid our native soups—they have great minerals. Just control the palm oil (stick to 1-2 spoons per pot) and load up on ugwu/spinach.\n\n💧 *Hydration Target:* 3 Litres before 7:00 PM!\n\n💪 *Workout Action:* 4 sets of 15 bodyweight squats during your work break.\n\n_Stay active, stay disciplined!_ 🇳🇬`
+        }
+      });
+    }
+
+    const prompt = `You are Coach Simeon, an elite Nigerian fitness coach. Generate today's automated VIP fitness tip for subscribers who paid for daily coaching.
+Category: ${cat}
+Subscriber Focus: ${goal}
+
+Requirements:
+- Authentic Nigerian context (mention local foods like Moi Moi, plantain, garri, egusi, traffic stress, hydration in the Nigerian heat, compound home workouts).
+- Actionable, motivating, and strictly evidence-based.
+- Include a pre-formatted 'broadcastReadyText' string formatted with WhatsApp bolding (*text*) that Coach Simeon can copy and paste directly into his WhatsApp broadcast group.
+
+Return in JSON:
+{
+  "title": "Compelling Title",
+  "category": "${cat}",
+  "greeting": "Morning greeting from Coach Simeon",
+  "insight": "Detailed explanation of the technique or dietary concept",
+  "actionChallenge": "Concrete task for the day",
+  "broadcastReadyText": "Full formatted WhatsApp message with emojis and clear spacing"
+}`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-3.8-flash",
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json"
+      }
+    });
+
+    const responseText = response.text || "{}";
+    const parsedData = JSON.parse(responseText);
+
+    return res.json({
+      success: true,
+      isAiGenerated: true,
+      tip: parsedData
+    });
+  } catch (err: any) {
+    console.error("AI daily tip error:", err);
+    res.status(500).json({ error: "Failed to generate daily tip", details: err.message });
+  }
+});
+
+// AI Endpoint: Ask Coach Simeon (Subscriber AI Assistant)
+app.post("/api/ai/ask-coach", async (req, res) => {
+  try {
+    const { question, subscriberProfile } = req.body;
+    if (!question) {
+      return res.status(400).json({ error: "Question is required" });
+    }
+
+    const ai = getGemini();
+    if (!ai) {
+      return res.json({
+        success: true,
+        isAiGenerated: false,
+        answer: `Coach Simeon here! Regarding "${question}": Focus on progressive overload in your exercises and keep your Nigerian meals balanced. Drink plenty of water (at least 2.5 to 3 litres daily) and make sure your sleep is at least 7 hours. Feel free to reach out directly on WhatsApp or Telegram (@reelsimeon) for 1-on-1 consultations!`
+      });
+    }
+
+    const userName = subscriberProfile?.name || "Subscriber";
+    const userGoal = subscriberProfile?.fitnessGoal || "Overall Vitality";
+
+    const prompt = `You are Coach Simeon, an inspiring, knowledgeable, and disciplined Nigerian fitness and nutrition coach.
+The user is a paid premium subscriber asking you a fitness, diet, or workout question.
+- User Name: ${userName}
+- User Goal: ${userGoal}
+- Question: "${question}"
+
+Coach Simeon Persona Guidelines:
+1. Warm, respectful Nigerian tone (can occasionally use clean Nigerian colloquialisms like 'My brother/sister', 'No shaking', 'Consistency is key').
+2. Practical advice rooted in Nigerian reality (local foods, market ingredients, power/heat conditions, home gym hacks).
+3. Concise, structured, encouraging, and actionable advice with bullet points where appropriate.
+
+Answer the question directly as Coach Simeon.`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-3.8-flash",
+      contents: prompt
+    });
+
+    return res.json({
+      success: true,
+      isAiGenerated: true,
+      answer: response.text
+    });
+  } catch (err: any) {
+    console.error("Ask coach error:", err);
+    res.status(500).json({ error: "Failed to get coach answer", details: err.message });
+  }
+});
+
+// AI Endpoint: Detect Gym Fitness Machine via Camera Frame or Image
+app.post("/api/ai/detect-machine", async (req, res) => {
+  try {
+    const { imageBase64, machineHint } = req.body;
+
+    const ai = getGemini();
+    if (!ai) {
+      // Return high-quality detected machine response fallback
+      return res.json({
+        success: true,
+        isAiGenerated: false,
+        machine: {
+          name: machineHint || "Cable Crossover & Functional Trainer",
+          confidence: 0.94,
+          category: "Cable & Pulley Station",
+          targetMuscles: ["Pectorals (Chest)", "Anterior Deltoids", "Triceps / Biceps", "Core Stabilizers"],
+          recommendedSetsReps: "3-4 Sets of 12-15 Reps (Focus on peak squeeze)",
+          setupGuide: "Adjust the dual pulleys to chest or high pin position. Grab handles, step forward into a staggered stance with a slight forward torso lean. Keep elbows soft.",
+          safetyCheckpoints: [
+            "Do not let the weight stack slam at the end of the negative phase.",
+            "Maintain shoulder retraction and keep core braced.",
+            "Select weight that allows controlled 2-second eccentric return."
+          ],
+          calorieBurnRatePerMin: 8.5
+        }
+      });
+    }
+
+    const systemPrompt = `You are Coach Simeon's AI Fitness Machine Vision Expert. 
+Analyze the provided camera frame or machine hint from a commercial or home gym.
+Identify the gym machine, equipment type, primary muscles worked, setup adjustments, and workout recommendations.
+
+Return your response in pure JSON format:
+{
+  "name": "Specific Machine Name (e.g., Incline Leg Press Machine, Lat Pulldown Station, Smith Machine, Cable Crossover, Pec Deck Fly, Seated Cable Row, Preacher Curl Bench, Treadmill)",
+  "confidence": 0.95,
+  "category": "Plate Loaded | Cable & Pulley | Free Weight Rig | Cardio Machine | Selectorized Pin",
+  "targetMuscles": ["Primary Muscle 1", "Secondary Muscle 2", "Stabilizer 3"],
+  "recommendedSetsReps": "e.g., 3-4 Sets of 10-12 Reps",
+  "setupGuide": "Step-by-step seat, pin, or footplate adjustment guide for optimal biomechanics",
+  "safetyCheckpoints": [
+    "Safety check 1",
+    "Safety check 2",
+    "Safety check 3"
+  ],
+  "calorieBurnRatePerMin": 8.5
+}`;
+
+    let contents: any;
+    if (imageBase64) {
+      // Strip data url prefix if present
+      const cleanBase64 = imageBase64.replace(/^data:image\/\w+;base64,/, "");
+      contents = [
+        {
+          role: "user",
+          parts: [
+            {
+              inlineData: {
+                mimeType: "image/jpeg",
+                data: cleanBase64
+              }
+            },
+            {
+              text: `${systemPrompt}\n\nMachine hint from user: ${machineHint || "Commercial gym floor machine"}`
+            }
+          ]
+        }
+      ];
+    } else {
+      contents = `${systemPrompt}\n\nUser scanned/queried machine: ${machineHint || "Gym machine"}`;
+    }
+
+    const response = await ai.models.generateContent({
+      model: "gemini-3.8-flash",
+      contents,
+      config: {
+        responseMimeType: "application/json"
+      }
+    });
+
+    const responseText = response.text || "{}";
+    let parsed;
+    try {
+      parsed = JSON.parse(responseText);
+    } catch {
+      parsed = {
+        name: machineHint || "Commercial Resistance Machine",
+        confidence: 0.88,
+        category: "Gym Resistance Machine",
+        targetMuscles: ["Chest", "Shoulders", "Core"],
+        recommendedSetsReps: "3 sets of 12 reps",
+        setupGuide: "Adjust seat so handles align with chest level. Lock feet firmly on the ground.",
+        safetyCheckpoints: ["Keep back flat against pad", "Breathe out on press", "Control the negative"],
+        calorieBurnRatePerMin: 8.0
+      };
+    }
+
+    return res.json({
+      success: true,
+      isAiGenerated: true,
+      machine: parsed
+    });
+  } catch (err: any) {
+    console.error("Machine detection error:", err);
+    res.status(500).json({ error: "Failed to detect machine", details: err.message });
+  }
+});
+
+// ==========================================
+// ATHLETE REGISTRATION & GITHUB MONITOR SUITE
+// ==========================================
+
+interface ServerAthlete {
+  id: string;
+  name: string;
+  contact?: string;
+  fitnessGoal: 'fat_loss' | 'muscle_gain' | 'stamina' | 'general_health';
+  fitnessLevel: 'Beginner' | 'Intermediate' | 'Advanced';
+  joinedAt: string;
+  githubIssueNumber?: number;
+  githubIssueUrl?: string;
+  syncedToGithub: boolean;
+  notes?: string;
+  clientIp?: string;
+}
+
+const DATA_DIR = path.join(process.cwd(), "data");
+const ATHLETES_FILE = path.join(DATA_DIR, "registered_athletes.json");
+
+let runtimeGitHubRepo = process.env.GITHUB_REPO || "aondoaversimeon2/simeon-fitness";
+let runtimeGitHubToken = process.env.GITHUB_TOKEN || "";
+
+function ensureDataDir() {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+}
+
+function loadAthletes(): ServerAthlete[] {
+  ensureDataDir();
+  if (fs.existsSync(ATHLETES_FILE)) {
+    try {
+      const content = fs.readFileSync(ATHLETES_FILE, "utf-8");
+      const parsed = JSON.parse(content);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
+      }
+    } catch (e) {
+      console.error("Error reading athletes file:", e);
+    }
+  }
+
+  // Pre-seed with realistic Nigerian athletes for Coach Simeon
+  const initialSeed: ServerAthlete[] = [
+    {
+      id: "ath_seed_chinedu",
+      name: "Chinedu Okeke",
+      contact: "0803 456 7890 (WhatsApp)",
+      fitnessGoal: "fat_loss",
+      fitnessLevel: "Beginner",
+      joinedAt: new Date(Date.now() - 1000 * 60 * 60 * 36).toISOString(),
+      syncedToGithub: false,
+      notes: "Focusing on flat belly, reduced palm oil in okra soup, and 8,000 steps in Ikeja."
+    },
+    {
+      id: "ath_seed_amina",
+      name: "Amina Bello",
+      contact: "amina.bello@gmail.com",
+      fitnessGoal: "stamina",
+      fitnessLevel: "Intermediate",
+      joinedAt: new Date(Date.now() - 1000 * 60 * 60 * 18).toISOString(),
+      syncedToGithub: false,
+      notes: "Morning jump rope intervals, hydration tracking and compound walks in Abuja."
+    },
+    {
+      id: "ath_seed_emeka",
+      name: "Emeka Nwosu",
+      contact: "0812 987 6543 (WhatsApp)",
+      fitnessGoal: "muscle_gain",
+      fitnessLevel: "Advanced",
+      joinedAt: new Date(Date.now() - 1000 * 60 * 60 * 5).toISOString(),
+      syncedToGithub: false,
+      notes: "Under Armour gear lover, heavy dumbbell squats and high-protein Naija beans diet."
+    }
+  ];
+
+  saveAthletes(initialSeed);
+  return initialSeed;
+}
+
+function saveAthletes(athletes: ServerAthlete[]) {
+  ensureDataDir();
+  try {
+    fs.writeFileSync(ATHLETES_FILE, JSON.stringify(athletes, null, 2), "utf-8");
+  } catch (err) {
+    console.error("Error saving athletes to disk:", err);
+  }
+}
+
+// GitHub Issues API Client
+async function dispatchGitHubIssue(title: string, markdownBody: string, labels: string[] = ["athlete-registration"]) {
+  const token = runtimeGitHubToken || process.env.GITHUB_TOKEN;
+  const repo = runtimeGitHubRepo || process.env.GITHUB_REPO;
+
+  if (!token || !token.trim()) {
+    return {
+      success: false,
+      reason: "GitHub Token not provided. Add GITHUB_TOKEN in your AI Studio Settings or enter it in the Athlete Monitor."
+    };
+  }
+
+  if (!repo || !repo.includes("/")) {
+    return {
+      success: false,
+      reason: "Invalid GitHub repository. Format must be 'owner/repo' (e.g. 'aondoaversimeon2/simeon-fitness')."
+    };
+  }
+
+  const [owner, repoName] = repo.trim().split("/");
+  const url = `https://api.github.com/repos/${owner}/${repoName}/issues`;
+
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${token.trim()}`,
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "simeon-fitness-monitor",
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        title,
+        body: markdownBody,
+        labels
+      })
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      let parsedMessage = errText;
+      try {
+        const jsonErr = JSON.parse(errText);
+        parsedMessage = jsonErr.message || errText;
+      } catch {}
+      return {
+        success: false,
+        status: res.status,
+        reason: `GitHub API responded with status ${res.status}: ${parsedMessage}`
+      };
+    }
+
+    const data: any = await res.json();
+    return {
+      success: true,
+      issueNumber: data.number,
+      issueUrl: data.html_url
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      reason: err.message || "Failed to connect to GitHub API"
+    };
+  }
+}
+
+// Helper to format athlete issue markdown
+function buildAthleteIssueMarkdown(athlete: ServerAthlete): string {
+  const goalLabel = {
+    fat_loss: "🔥 Fat Loss & Flat Belly",
+    muscle_gain: "💪 Build Muscle & Strength",
+    stamina: "⚡ Stamina & Agility",
+    general_health: "❤️ Healthy Living & Longevity"
+  }[athlete.fitnessGoal] || athlete.fitnessGoal;
+
+  return `## 🇳🇬 New Athlete Registration: ${athlete.name}
+
+An athlete has just officially registered on **Simeon Fitness Pro**!
+
+| Attribute | Details |
+| :--- | :--- |
+| **Athlete Name** | **${athlete.name}** |
+| **Contact / WhatsApp** | \`${athlete.contact || "Not provided"}\` |
+| **Primary Goal** | **${goalLabel}** |
+| **Experience Level** | \`${athlete.fitnessLevel}\` |
+| **Registration Time** | \`${new Date(athlete.joinedAt).toLocaleString()}\` |
+| **Registration ID** | \`${athlete.id}\` |
+| **App Source** | Simeon Fitness Live Web App (Nigeria) |
+
+${athlete.notes ? `\n> **Athlete Note:** ${athlete.notes}\n` : ""}
+
+### 📋 Coach Simeon Action Steps:
+- [ ] Send welcome message via WhatsApp: ${athlete.contact ? `[Message ${athlete.name}](https://wa.me/${athlete.contact.replace(/[^0-9]/g, "")})` : "Check contact details"}
+- [ ] Review their Nigerian meal swap suggestions (swallow size & soup palm oil)
+- [ ] Verify their active equipment access (Dumbbells / Smart Eyewear / Gym Machines)
+
+---
+*⚡ Automated dispatch from **Simeon Fitness Athlete Monitor** to Coach Simeon's GitHub.*`;
+}
+
+// Route: Register Athlete & Trigger GitHub Sync
+app.post("/api/athletes/register", async (req, res) => {
+  try {
+    const { name, contact, fitnessGoal, fitnessLevel, joinedAt, notes } = req.body;
+
+    if (!name || !name.trim()) {
+      return res.status(400).json({ error: "Athlete name is required" });
+    }
+
+    const athletes = loadAthletes();
+    
+    // Check if already registered by contact or name to avoid duplicates
+    const existingIndex = athletes.findIndex(
+      a => (contact && a.contact && a.contact.toLowerCase() === contact.toLowerCase()) || 
+           (a.name.toLowerCase() === name.trim().toLowerCase())
+    );
+
+    const now = new Date().toISOString();
+    let athlete: ServerAthlete;
+
+    if (existingIndex >= 0) {
+      // Update existing record
+      athlete = {
+        ...athletes[existingIndex],
+        name: name.trim(),
+        contact: contact ? contact.trim() : athletes[existingIndex].contact,
+        fitnessGoal: fitnessGoal || athletes[existingIndex].fitnessGoal,
+        fitnessLevel: fitnessLevel || athletes[existingIndex].fitnessLevel,
+        notes: notes || athletes[existingIndex].notes,
+        joinedAt: athletes[existingIndex].joinedAt || now
+      };
+      athletes[existingIndex] = athlete;
+    } else {
+      // Create new record
+      athlete = {
+        id: `ath_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        name: name.trim(),
+        contact: contact ? contact.trim() : undefined,
+        fitnessGoal: fitnessGoal || "fat_loss",
+        fitnessLevel: fitnessLevel || "Beginner",
+        joinedAt: joinedAt || now,
+        syncedToGithub: false,
+        notes: notes || undefined
+      };
+      athletes.unshift(athlete);
+    }
+
+    // Attempt GitHub Issue dispatch if GitHub is configured
+    let githubResult: any = null;
+    const token = runtimeGitHubToken || process.env.GITHUB_TOKEN;
+    const repo = runtimeGitHubRepo || process.env.GITHUB_REPO;
+
+    if (token && repo) {
+      const issueTitle = `🏃‍♂️ [New Athlete Registered]: ${athlete.name} - ${athlete.fitnessGoal.replace('_', ' ').toUpperCase()} (${athlete.fitnessLevel})`;
+      const issueBody = buildAthleteIssueMarkdown(athlete);
+      githubResult = await dispatchGitHubIssue(issueTitle, issueBody, [
+        "athlete-registration", 
+        athlete.fitnessLevel.toLowerCase(),
+        athlete.fitnessGoal
+      ]);
+
+      if (githubResult.success) {
+        athlete.syncedToGithub = true;
+        athlete.githubIssueNumber = githubResult.issueNumber;
+        athlete.githubIssueUrl = githubResult.issueUrl;
+      }
+    }
+
+    saveAthletes(athletes);
+
+    return res.json({
+      success: true,
+      athlete,
+      githubResult,
+      totalRegistered: athletes.length
+    });
+  } catch (err: any) {
+    console.error("Athlete registration error:", err);
+    res.status(500).json({ error: "Failed to register athlete", details: err.message });
+  }
+});
+
+// Route: Get All Registered Athletes
+app.get("/api/athletes", (_req, res) => {
+  try {
+    const athletes = loadAthletes();
+    const token = runtimeGitHubToken || process.env.GITHUB_TOKEN;
+    const repo = runtimeGitHubRepo || process.env.GITHUB_REPO;
+
+    return res.json({
+      success: true,
+      athletes,
+      total: athletes.length,
+      syncedCount: athletes.filter(a => a.syncedToGithub).length,
+      githubStatus: {
+        isConfigured: Boolean(token && repo),
+        repo: repo || "",
+        hasToken: Boolean(token)
+      }
+    });
+  } catch (err: any) {
+    console.error("Fetch athletes error:", err);
+    res.status(500).json({ error: "Failed to fetch athletes" });
+  }
+});
+
+// Route: Delete Athlete from Registry
+app.delete("/api/athletes/:id", (req, res) => {
+  try {
+    const { id } = req.params;
+    let athletes = loadAthletes();
+    const filtered = athletes.filter(a => a.id !== id);
+    saveAthletes(filtered);
+    return res.json({ success: true, remaining: filtered.length });
+  } catch (err: any) {
+    res.status(500).json({ error: "Failed to delete athlete" });
+  }
+});
+
+// Route: GitHub Connection Status & Config
+app.get("/api/github/status", (_req, res) => {
+  const token = runtimeGitHubToken || process.env.GITHUB_TOKEN;
+  const repo = runtimeGitHubRepo || process.env.GITHUB_REPO;
+  const athletes = loadAthletes();
+
+  res.json({
+    isConfigured: Boolean(token && repo),
+    repo: repo || "",
+    hasToken: Boolean(token),
+    totalAthletes: athletes.length,
+    syncedAthletes: athletes.filter(a => a.syncedToGithub).length,
+    timestamp: new Date().toISOString()
+  });
+});
+
+// Route: Update GitHub Configuration Dynamically
+app.post("/api/github/config", (req, res) => {
+  const { repo, token } = req.body;
+  if (repo !== undefined) runtimeGitHubRepo = repo.trim();
+  if (token !== undefined) runtimeGitHubToken = token.trim();
+
+  res.json({
+    success: true,
+    repo: runtimeGitHubRepo,
+    hasToken: Boolean(runtimeGitHubToken || process.env.GITHUB_TOKEN)
+  });
+});
+
+// Route: Send a Test GitHub Issue to verify connection
+app.post("/api/github/test-ping", async (req, res) => {
+  try {
+    const { customNote } = req.body;
+    const testTitle = `🚀 [Connection Test]: Simeon Fitness Athlete Monitor Live Ping`;
+    const testBody = `## 🇳🇬 Simeon Fitness Pro • GitHub Monitor Connected!
+
+This is a confirmation test sent from the **Simeon Fitness** app on Cloud Run.
+
+- **Status:** ✅ GitHub API Connected
+- **Target Repo:** \`${runtimeGitHubRepo || process.env.GITHUB_REPO}\`
+- **Timestamp:** \`${new Date().toISOString()}\`
+- **Coach Account:** Coach Simeon (\`aondoaversimeon2@gmail.com\`)
+${customNote ? `- **Custom Note:** ${customNote}` : ""}
+
+### How Athlete Monitoring Works:
+Whenever any user registers or joins the Simeon Fitness Squad on the live app, this repository will automatically receive a new **GitHub Issue** containing their name, WhatsApp/email, target goal, and fitness level.
+
+You can download the **GitHub Mobile App** (iOS / Android) or check your repository notifications to get instant push alerts on your phone whenever someone registers!`;
+
+    const result = await dispatchGitHubIssue(testTitle, testBody, ["monitor-test", "connection-verified"]);
+    return res.json(result);
+  } catch (err: any) {
+    console.error("Test ping error:", err);
+    res.status(500).json({ success: false, reason: err.message });
+  }
+});
+
+// Route: Sync All Unsynced Athletes to GitHub Issues
+app.post("/api/github/sync-all", async (_req, res) => {
+  try {
+    const athletes = loadAthletes();
+    const token = runtimeGitHubToken || process.env.GITHUB_TOKEN;
+    const repo = runtimeGitHubRepo || process.env.GITHUB_REPO;
+
+    if (!token || !repo) {
+      return res.status(400).json({
+        success: false,
+        reason: "GitHub Token and Repository must be configured to sync."
+      });
+    }
+
+    const unsynced = athletes.filter(a => !a.syncedToGithub);
+    const results: any[] = [];
+
+    for (const athlete of unsynced) {
+      const issueTitle = `🏃‍♂️ [Athlete Sync]: ${athlete.name} - ${athlete.fitnessGoal.replace('_', ' ').toUpperCase()}`;
+      const issueBody = buildAthleteIssueMarkdown(athlete);
+      const res = await dispatchGitHubIssue(issueTitle, issueBody, [
+        "athlete-registration", 
+        athlete.fitnessLevel.toLowerCase(),
+        athlete.fitnessGoal
+      ]);
+
+      if (res.success) {
+        athlete.syncedToGithub = true;
+        athlete.githubIssueNumber = res.issueNumber;
+        athlete.githubIssueUrl = res.issueUrl;
+      }
+      results.push({ athleteName: athlete.name, ...res });
+      // Small pause between GitHub API calls to avoid rate limits
+      await new Promise(r => setTimeout(r, 400));
+    }
+
+    saveAthletes(athletes);
+
+    return res.json({
+      success: true,
+      syncedCount: results.filter(r => r.success).length,
+      totalUnsynced: unsynced.length,
+      results
+    });
+  } catch (err: any) {
+    console.error("Sync all error:", err);
+    res.status(500).json({ success: false, reason: err.message });
+  }
+});
+
+// Mount Vite middleware for dev or serve static files in production
+async function startServer() {
+  if (process.env.NODE_ENV !== "production") {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: "spa",
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.join(process.cwd(), "dist");
+    app.use(express.static(distPath));
+    app.get("*", (_req, res) => {
+      res.sendFile(path.join(distPath, "index.html"));
+    });
+  }
+
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`Simeon Fitness server running on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer();
