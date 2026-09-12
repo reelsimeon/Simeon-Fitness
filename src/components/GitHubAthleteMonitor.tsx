@@ -31,6 +31,13 @@ import {
 } from 'lucide-react';
 import { AthleteRegistration, MemberProfile } from '../types';
 import { bluetoothAudio } from '../utils/bluetoothAudioService';
+import { 
+  initAuth, 
+  googleSignIn, 
+  logout as googleLogout, 
+  getGmailProfile 
+} from '../services/googleAuth';
+import type { User as FirebaseUser } from 'firebase/auth';
 
 const OWNER_EMAIL = 'aondoaversimeon2@gmail.com';
 const OWNER_DEFAULT_PIN = 'simeon2026';
@@ -98,12 +105,154 @@ export function GitHubAthleteMonitor({ onToast, currentProfile }: GitHubAthleteM
   const [isVerifyingSmtp, setIsVerifyingSmtp] = useState(false);
   const [emailConfigMsg, setEmailConfigMsg] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
 
+  // Google OAuth & Live Gmail State
+  const [googleUser, setGoogleUser] = useState<FirebaseUser | null>(null);
+  const [googleToken, setGoogleToken] = useState<string | null>(null);
+  const [isGoogleSigningIn, setIsGoogleSigningIn] = useState(false);
+  const [gmailProfile, setGmailProfile] = useState<{ emailAddress?: string; messagesTotal?: number } | null>(null);
+  const [showGmailConfirmModal, setShowGmailConfirmModal] = useState(false);
+  const [pendingGmailPayload, setPendingGmailPayload] = useState<{
+    tipTitle: string;
+    tipContent: string;
+    actionChallenge: string;
+    broadcastText: string;
+    recipients: string[];
+  } | null>(null);
+  const [isDeliveringViaGmail, setIsDeliveringViaGmail] = useState(false);
+
+  // Initialize Firebase Auth listener for Google OAuth token
+  useEffect(() => {
+    const unsubscribe = initAuth(
+      async (user, token) => {
+        setGoogleUser(user);
+        setGoogleToken(token);
+        if (token) {
+          try {
+            const prof = await getGmailProfile(token);
+            setGmailProfile(prof);
+          } catch (e) {
+            console.warn('Gmail profile notice:', e);
+          }
+        }
+      },
+      () => {
+        setGoogleUser(null);
+        setGoogleToken(null);
+        setGmailProfile(null);
+      }
+    );
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
+  }, []);
+
   // Helper for owner auth headers
-  const getOwnerHeaders = () => ({
-    'Content-Type': 'application/json',
-    'x-owner-auth': localStorage.getItem('simeon_owner_auth') || OWNER_DEFAULT_PIN,
-    'x-owner-email': OWNER_EMAIL
-  });
+  const getOwnerHeaders = () => {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'x-owner-auth': enteredPin || localStorage.getItem('simeon_owner_auth') || OWNER_DEFAULT_PIN,
+      'x-owner-email': enteredEmail || currentProfile?.contact || OWNER_EMAIL
+    };
+    if (googleToken) {
+      headers['Authorization'] = `Bearer ${googleToken}`;
+      headers['x-gmail-token'] = googleToken;
+    }
+    return headers;
+  };
+
+  // Google Sign-In with Gmail Scope
+  const handleConnectGmail = async () => {
+    setIsGoogleSigningIn(true);
+    try {
+      const res = await googleSignIn();
+      if (res) {
+        setGoogleUser(res.user);
+        setGoogleToken(res.accessToken);
+        onToast(`✅ Connected to live Gmail as ${res.user.email}!`);
+        try {
+          const prof = await getGmailProfile(res.accessToken);
+          setGmailProfile(prof);
+        } catch (e) {
+          console.warn('Gmail profile notice:', e);
+        }
+        loadData();
+      }
+    } catch (err: any) {
+      console.error('Google Sign-in failed:', err);
+      onToast(`Sign in error: ${err.message || 'Failed to authenticate with Google'}`);
+    } finally {
+      setIsGoogleSigningIn(false);
+    }
+  };
+
+  // Google Sign-Out
+  const handleDisconnectGmail = async () => {
+    try {
+      await googleLogout();
+      setGoogleUser(null);
+      setGoogleToken(null);
+      setGmailProfile(null);
+      onToast('Signed out of Gmail.');
+    } catch (err: any) {
+      onToast(`Sign out error: ${err.message}`);
+    }
+  };
+
+  // Prompt explicit confirmation before sending emails on user's behalf
+  const handlePromptLiveGmailBroadcast = (customTip?: any) => {
+    const activeTip = customTip || squadTips[0];
+    const subscribers = emailStatus?.subscribers?.map(s => s.email) || [];
+    
+    setPendingGmailPayload({
+      tipTitle: activeTip?.topic || activeTip?.title || "Core Biomechanics & Nigerian Nutrition",
+      tipContent: activeTip?.body || activeTip?.workoutTip || "3-second negative descent on every rep.",
+      actionChallenge: activeTip?.actionChallenge || "Drink 3.0L water and log 50 squats.",
+      broadcastText: activeTip?.broadcastReadyText || `🇳🇬 Coach Simeon Squad Drop: ${activeTip?.topic || "Core Drop"}`,
+      recipients: subscribers
+    });
+    setShowGmailConfirmModal(true);
+  };
+
+  // Execute confirmed Gmail delivery via Gmail API
+  const handleConfirmLiveGmailBroadcast = async () => {
+    if (!googleToken) {
+      onToast('Please connect your Gmail account first.');
+      return;
+    }
+    setIsDeliveringViaGmail(true);
+    try {
+      const payload = pendingGmailPayload || {
+        tipTitle: squadTips[0]?.topic || "Core Precision & Biomechanics",
+        tipContent: squadTips[0]?.body || "3-second negative descent on every rep.",
+        actionChallenge: squadTips[0]?.actionChallenge || "Drink 3.0L water and log 50 squats.",
+        broadcastText: squadTips[0]?.broadcastReadyText || "Coach Simeon Daily Drop",
+        recipients: emailStatus?.subscribers?.map(s => s.email) || []
+      };
+
+      const res = await fetch('/api/email/deliver-gmail', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${googleToken}`
+        },
+        body: JSON.stringify(payload)
+      });
+
+      const data = await res.json();
+      if (data.success) {
+        onToast(`🚀 Dispatched to ${data.sentCount} subscriber inboxes live via Gmail!`);
+        setShowGmailConfirmModal(false);
+        setPendingGmailPayload(null);
+        loadData();
+      } else {
+        onToast(`Gmail delivery notice: ${data.error || 'Check permissions'}`);
+      }
+    } catch (err: any) {
+      onToast(`Delivery failed: ${err.message}`);
+    } finally {
+      setIsDeliveringViaGmail(false);
+    }
+  };
 
   // Verify owner credentials
   const handleVerifyOwner = async (e?: FormEvent) => {
@@ -782,6 +931,17 @@ export function GitHubAthleteMonitor({ onToast, currentProfile }: GitHubAthleteM
               <Send className="w-3.5 h-3.5" />
               <span>{isDispatchingTip ? "Dispatching..." : "Send AI Tip Now"}</span>
             </button>
+
+            {googleUser && (
+              <button
+                onClick={() => handlePromptLiveGmailBroadcast(squadTips[0])}
+                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs uppercase tracking-wider transition-all shadow-sm active:scale-95 cursor-pointer flex items-center space-x-1.5"
+                title="Deliver today's tip directly using Coach Simeon's verified Gmail account"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                <span>Send with Gmail</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -833,12 +993,31 @@ export function GitHubAthleteMonitor({ onToast, currentProfile }: GitHubAthleteM
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {googleUser ? (
+              <button
+                onClick={() => handlePromptLiveGmailBroadcast()}
+                className="px-3.5 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-black text-xs uppercase tracking-wider transition-all active:scale-95 cursor-pointer flex items-center space-x-1.5 shadow-sm"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>Deliver Tip via Gmail</span>
+              </button>
+            ) : (
+              <button
+                onClick={handleConnectGmail}
+                disabled={isGoogleSigningIn}
+                className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-all active:scale-95 cursor-pointer flex items-center space-x-1.5 shadow-sm"
+              >
+                <Mail className="w-3.5 h-3.5 text-orange-400" />
+                <span>{isGoogleSigningIn ? "Connecting..." : "Connect Live Gmail"}</span>
+              </button>
+            )}
+
             <button
               onClick={() => setShowEmailConfigModal(true)}
-              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-all active:scale-95 cursor-pointer flex items-center space-x-1.5 shadow-sm"
+              className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs transition-colors cursor-pointer flex items-center space-x-1.5"
             >
-              <Settings className="w-3.5 h-3.5 text-orange-400" />
-              <span>{emailStatus?.configured ? "Gmail Configured" : "Connect Live Gmail"}</span>
+              <Settings className="w-3.5 h-3.5 text-slate-600" />
+              <span>SMTP Fallback</span>
             </button>
 
             <button
@@ -856,10 +1035,103 @@ export function GitHubAthleteMonitor({ onToast, currentProfile }: GitHubAthleteM
               className="px-4 py-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-black text-xs uppercase tracking-wider transition-all shadow-sm active:scale-95 cursor-pointer disabled:opacity-50 flex items-center space-x-1.5"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>{isBroadcastingEmail ? "Broadcasting..." : "Broadcast Tip to All Members"}</span>
+              <span>{isBroadcastingEmail ? "Broadcasting..." : "Broadcast Tip"}</span>
             </button>
           </div>
         </div>
+
+        {/* Live Gmail Workspace Authentication Card */}
+        {!googleUser ? (
+          <div className="p-4 rounded-2xl bg-gradient-to-r from-orange-50/80 via-amber-50/70 to-white border border-orange-200/90 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs">
+            <div className="space-y-1">
+              <div className="flex items-center space-x-2">
+                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-orange-100 text-orange-900 flex items-center">
+                  <Mail className="w-3 h-3 mr-1 text-orange-600" />
+                  Live Gmail OAuth Integration
+                </span>
+                <span className="text-xs font-bold text-slate-700">Official Google Workspace API</span>
+              </div>
+              <p className="text-xs text-slate-600 max-w-2xl">
+                Connect Coach Simeon's verified Gmail account (<span className="font-mono text-slate-900 font-bold">{OWNER_EMAIL}</span>) to deliver daily workout guidance and nutrition advice directly to subscriber inboxes.
+              </p>
+            </div>
+
+            <div className="shrink-0 flex items-center">
+              <button
+                onClick={handleConnectGmail}
+                disabled={isGoogleSigningIn}
+                className="gsi-material-button"
+                type="button"
+              >
+                <div className="gsi-material-button-state"></div>
+                <div className="gsi-material-button-content-wrapper">
+                  <div className="gsi-material-button-icon">
+                    <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" style={{ display: 'block' }}>
+                      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"></path>
+                      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"></path>
+                      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"></path>
+                      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"></path>
+                      <path fill="none" d="M0 0h48v48H0z"></path>
+                    </svg>
+                  </div>
+                  <span className="gsi-material-button-contents">
+                    {isGoogleSigningIn ? "Signing in..." : "Sign in with Google"}
+                  </span>
+                </div>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs">
+            <div className="flex items-center space-x-3">
+              {googleUser.photoURL ? (
+                <img
+                  src={googleUser.photoURL}
+                  alt="Google Avatar"
+                  className="w-10 h-10 rounded-full border border-emerald-300 shadow-xs"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <div className="w-10 h-10 rounded-full bg-emerald-600 text-white font-black flex items-center justify-center text-sm shadow-xs">
+                  {(googleUser.email || 'G')[0].toUpperCase()}
+                </div>
+              )}
+              <div>
+                <div className="flex items-center space-x-2">
+                  <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-200 text-emerald-900 flex items-center">
+                    <CheckCircle2 className="w-3 h-3 mr-1 text-emerald-700" />
+                    Live Gmail Active
+                  </span>
+                  <span className="text-xs font-bold text-slate-900">{googleUser.displayName || 'Coach Simeon'}</span>
+                </div>
+                <div className="text-xs font-mono font-bold text-emerald-950 mt-0.5 flex items-center space-x-2">
+                  <span>{googleUser.email}</span>
+                  {gmailProfile?.messagesTotal !== undefined && (
+                    <span className="font-sans font-normal text-slate-500 text-[11px]">
+                      • {gmailProfile.messagesTotal} total messages
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center space-x-2">
+              <button
+                onClick={() => handlePromptLiveGmailBroadcast()}
+                className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-black text-xs uppercase tracking-wider transition-all shadow-sm active:scale-95 cursor-pointer flex items-center space-x-1.5"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>Deliver Tip via Live Gmail</span>
+              </button>
+              <button
+                onClick={handleDisconnectGmail}
+                className="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-bold text-xs transition-colors cursor-pointer"
+              >
+                Disconnect
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Email Metrics Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -1415,6 +1687,119 @@ export function GitHubAthleteMonitor({ onToast, currentProfile }: GitHubAthleteM
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MANDATORY LIVE GMAIL BROADCAST USER CONFIRMATION MODAL */}
+      {showGmailConfirmModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-fade-in">
+          <div className="max-w-lg w-full p-6 sm:p-7 rounded-3xl bg-white border border-orange-200 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center space-x-2.5">
+                <div className="w-9 h-9 rounded-2xl bg-orange-100 flex items-center justify-center text-orange-600">
+                  <Mail className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900">
+                    Confirm Live Gmail Broadcast
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Direct dispatch from Coach Simeon's verified Gmail
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => {
+                  setShowGmailConfirmModal(false);
+                  setPendingGmailPayload(null);
+                }}
+                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-xs cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200/80 text-xs text-amber-950 space-y-2 leading-relaxed">
+              <div className="flex items-center space-x-1.5 font-bold text-amber-900">
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>Google Workspace Live Transmission Notice</span>
+              </div>
+              <p>
+                You are about to dispatch an official fitness tip email from your connected Gmail address (<strong>{googleUser?.email || OWNER_EMAIL}</strong>) to <strong>{pendingGmailPayload?.recipients.length || 0} registered subscribers</strong>.
+              </p>
+            </div>
+
+            {/* Email Preview Box */}
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+              <div className="flex items-center justify-between text-[11px] text-slate-500 font-semibold border-b border-slate-200 pb-2">
+                <span>Sender: <strong className="text-slate-900">{googleUser?.email || OWNER_EMAIL}</strong></span>
+                <span className="text-emerald-700 font-bold">● Live OAuth 2.0</span>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Subject</span>
+                <span className="font-bold text-slate-900 text-xs">
+                  🇳🇬 Simeon Fitness: {pendingGmailPayload?.tipTitle || "Core Biomechanics & Nigerian Nutrition"}
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Workout Tip</span>
+                <p className="text-slate-700 text-[11px] leading-relaxed">
+                  {pendingGmailPayload?.tipContent}
+                </p>
+              </div>
+              {pendingGmailPayload?.actionChallenge && (
+                <div>
+                  <span className="text-[10px] font-bold text-orange-600 uppercase tracking-wider block">Daily Action Challenge</span>
+                  <p className="text-slate-800 text-[11px] font-semibold">
+                    {pendingGmailPayload.actionChallenge}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Target Subscribers List */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] font-bold text-slate-700">
+                <span>Subscribers Receiving This Dispatch ({pendingGmailPayload?.recipients.length || 0})</span>
+              </div>
+              <div className="max-h-24 overflow-y-auto p-2 rounded-xl bg-slate-100 border border-slate-200/80 flex flex-wrap gap-1.5">
+                {pendingGmailPayload?.recipients && pendingGmailPayload.recipients.length > 0 ? (
+                  pendingGmailPayload.recipients.map((recip, i) => (
+                    <span key={i} className="px-2 py-0.5 rounded-md bg-white text-slate-800 font-mono text-[10px] font-bold shadow-2xs border border-slate-200">
+                      {recip}
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-[11px] text-slate-400 italic">No subscribers found</span>
+                )}
+              </div>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowGmailConfirmModal(false);
+                  setPendingGmailPayload(null);
+                }}
+                disabled={isDeliveringViaGmail}
+                className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                onClick={handleConfirmLiveGmailBroadcast}
+                disabled={isDeliveringViaGmail}
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-700 hover:to-amber-700 text-white font-black text-xs uppercase tracking-wider transition-all shadow-md active:scale-95 cursor-pointer disabled:opacity-50 flex items-center justify-center space-x-1.5"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{isDeliveringViaGmail ? "Delivering via Gmail..." : "Confirm & Send via Gmail"}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

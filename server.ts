@@ -1314,16 +1314,105 @@ Return in clean JSON format:
 
     // Automatically broadcast today's tip via email to all registered members
     let emailBroadcastResult: any = null;
-    try {
-      emailBroadcastResult = await broadcastDailyTipNow({
-        tipTitle: topic,
-        tipContent: `${workoutTip} Nutrition: ${nutritionSwap}`,
-        actionChallenge,
-        broadcastText: broadcastReadyText
-      });
-      console.log(`📧 Squad daily tip emailed to ${emailBroadcastResult.sentCount} members (Simulated: ${emailBroadcastResult.simulated})`);
-    } catch (emailErr: any) {
-      console.warn("Daily tip email broadcast notice:", emailErr.message);
+    const bearerToken = req.headers.authorization?.startsWith("Bearer ")
+      ? req.headers.authorization.substring(7)
+      : (req.headers['x-gmail-token'] as string | undefined);
+
+    if (bearerToken && bearerToken !== 'simeon2026') {
+      try {
+        const members = loadEmailMembers();
+        const subscribers = members.filter(m => m.subscribedToDaily);
+        const sentRecipients: string[] = [];
+        const failedRecipients: any[] = [];
+        const msgIds: string[] = [];
+
+        for (const sub of subscribers) {
+          try {
+            const emailHtml = buildDailyTipEmail(
+              sub.name,
+              topic,
+              `${workoutTip} Nutrition: ${nutritionSwap}`,
+              actionChallenge,
+              broadcastReadyText
+            );
+
+            const rawEmail = [
+              `To: ${sub.email}\r\n`,
+              `Subject: =?utf-8?B?${Buffer.from(`🇳🇬 Simeon Fitness: ${topic}`).toString('base64')}?=\r\n`,
+              'MIME-Version: 1.0\r\n',
+              'Content-Type: text/html; charset=utf-8\r\n\r\n',
+              emailHtml
+            ].join('');
+
+            const base64Url = Buffer.from(rawEmail)
+              .toString('base64')
+              .replace(/\+/g, '-')
+              .replace(/\//g, '_')
+              .replace(/=+$/, '');
+
+            const gmailRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${bearerToken}`,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({ raw: base64Url })
+            });
+
+            if (gmailRes.ok) {
+              const gData: any = await gmailRes.json();
+              sentRecipients.push(sub.email);
+              if (gData.id) msgIds.push(gData.id);
+            } else {
+              const errJson: any = await gmailRes.json().catch(() => ({}));
+              failedRecipients.push({ email: sub.email, error: errJson.error?.message || `HTTP ${gmailRes.status}` });
+            }
+          } catch (subErr: any) {
+            failedRecipients.push({ email: sub.email, error: subErr.message });
+          }
+        }
+
+        recordEmailDispatch({
+          id: `gmail_oauth_${Date.now()}`,
+          type: 'daily_tip',
+          subject: `🇳🇬 Simeon Fitness: ${topic}`,
+          recipientCount: subscribers.length,
+          recipients: subscribers.map(s => s.email),
+          successfulCount: sentRecipients.length,
+          failedCount: failedRecipients.length,
+          dispatchedAt: nowIso,
+          simulated: false,
+          errors: failedRecipients.map(f => `${f.email}: ${f.error}`)
+        });
+
+        emailBroadcastResult = {
+          success: sentRecipients.length > 0,
+          totalSubscribers: subscribers.length,
+          sentCount: sentRecipients.length,
+          failedCount: failedRecipients.length,
+          simulated: false,
+          deliveryMode: 'live_gmail_oauth',
+          recipients: sentRecipients,
+          messageIds: msgIds
+        };
+        console.log(`📧 Squad daily tip dispatched LIVE via Gmail OAuth to ${sentRecipients.length} inboxes!`);
+      } catch (gmailErr: any) {
+        console.warn("Gmail OAuth broadcast error:", gmailErr.message);
+      }
+    }
+
+    if (!emailBroadcastResult) {
+      try {
+        emailBroadcastResult = await broadcastDailyTipNow({
+          tipTitle: topic,
+          tipContent: `${workoutTip} Nutrition: ${nutritionSwap}`,
+          actionChallenge,
+          broadcastText: broadcastReadyText
+        });
+        console.log(`📧 Squad daily tip emailed to ${emailBroadcastResult.sentCount} members (Simulated: ${emailBroadcastResult.simulated})`);
+      } catch (emailErr: any) {
+        console.warn("Daily tip email broadcast notice:", emailErr.message);
+      }
     }
 
     return res.json({
@@ -1482,6 +1571,112 @@ app.post("/api/email/broadcast", async (req, res) => {
     });
   } catch (err: any) {
     console.error("Broadcast email error:", err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Route: Deliver Fitness Tip Directly via Authorized Live Gmail REST API
+app.post("/api/email/deliver-gmail", async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    const token = authHeader?.startsWith("Bearer ")
+      ? authHeader.substring(7)
+      : (req.body.accessToken as string | undefined);
+
+    if (!token || token === 'simeon2026') {
+      return res.status(401).json({
+        success: false,
+        error: "Valid Google Gmail OAuth access token required. Please sign in with Google."
+      });
+    }
+
+    const { tipTitle, tipContent, actionChallenge, broadcastText, recipients } = req.body;
+    const members = loadEmailMembers();
+    const targetRecipients: string[] = Array.isArray(recipients) && recipients.length > 0
+      ? recipients
+      : members.filter(m => m.subscribedToDaily).map(m => m.email);
+
+    if (targetRecipients.length === 0) {
+      return res.status(400).json({ success: false, error: "No subscribed email recipients found." });
+    }
+
+    const title = tipTitle || "Core Precision & Biomechanics Drop";
+    const content = tipContent || "Focus on 3-second negative descent and controlled core stability.";
+    const challenge = actionChallenge || "Knock out 50 bodyweight squats and hydrate with 3.0L water.";
+    const text = broadcastText || `🇳🇬 *SIMEON FITNESS DAILY POWER DROP*\n${title}\n${content}`;
+
+    const successfulRecipients: string[] = [];
+    const failedRecipients: { email: string; error: string }[] = [];
+    const gmailMessageIds: string[] = [];
+
+    for (const toEmail of targetRecipients) {
+      try {
+        const member = members.find(m => m.email.toLowerCase() === toEmail.toLowerCase());
+        const memberName = member?.name || "Simeon Squad Champion";
+        const emailHtml = buildDailyTipEmail(memberName, title, content, challenge, text);
+
+        const rawEmail = [
+          `To: ${toEmail}\r\n`,
+          `Subject: =?utf-8?B?${Buffer.from(`🇳🇬 Simeon Fitness: ${title}`).toString('base64')}?=\r\n`,
+          'MIME-Version: 1.0\r\n',
+          'Content-Type: text/html; charset=utf-8\r\n\r\n',
+          emailHtml
+        ].join('');
+
+        const base64Url = Buffer.from(rawEmail)
+          .toString('base64')
+          .replace(/\+/g, '-')
+          .replace(/\//g, '_')
+          .replace(/=+$/, '');
+
+        const gmailRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ raw: base64Url })
+        });
+
+        if (gmailRes.ok) {
+          const gData: any = await gmailRes.json();
+          successfulRecipients.push(toEmail);
+          if (gData.id) gmailMessageIds.push(gData.id);
+        } else {
+          const errData: any = await gmailRes.json().catch(() => ({}));
+          const errMsg = errData.error?.message || `HTTP ${gmailRes.status}`;
+          failedRecipients.push({ email: toEmail, error: errMsg });
+        }
+      } catch (err: any) {
+        failedRecipients.push({ email: toEmail, error: err.message });
+      }
+    }
+
+    recordEmailDispatch({
+      id: `live_gmail_${Date.now()}`,
+      type: 'daily_tip',
+      subject: `🇳🇬 Simeon Fitness: ${title}`,
+      recipientCount: targetRecipients.length,
+      recipients: targetRecipients,
+      successfulCount: successfulRecipients.length,
+      failedCount: failedRecipients.length,
+      dispatchedAt: new Date().toISOString(),
+      simulated: false,
+      errors: failedRecipients.map(f => `${f.email}: ${f.error}`)
+    });
+
+    res.json({
+      success: successfulRecipients.length > 0,
+      deliveryMode: 'live_gmail_api',
+      totalTargeted: targetRecipients.length,
+      sentCount: successfulRecipients.length,
+      failedCount: failedRecipients.length,
+      recipients: successfulRecipients,
+      failed: failedRecipients,
+      messageIds: gmailMessageIds
+    });
+  } catch (err: any) {
+    console.error("Live Gmail endpoint error:", err);
     res.status(500).json({ success: false, error: err.message });
   }
 });
