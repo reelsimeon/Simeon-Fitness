@@ -1,0 +1,42 @@
+[
+  {
+    "id": "ath_1789241206858_kyd61",
+    "name": "Chinedu Eze",
+    "contact": "chinedu.eze@gmail.com",
+    "fitnessGoal": "muscle_gain",
+    "fitnessLevel": "Intermediate",
+    "joinedAt": "2026-09-12T19:26:46.857Z",
+    "syncedToGithub": false,
+    "welcomeNotificationSent": true
+  },
+  {
+    "id": "ath_seed_chinedu",
+    "name": "Chinedu Okeke",
+    "contact": "0803 456 7890 (WhatsApp)",
+    "fitnessGoal": "fat_loss",
+    "fitnessLevel": "Beginner",
+    "joinedAt": "2026-09-11T07:22:35.995Z",
+    "syncedToGithub": false,
+    "notes": "Focusing on flat belly, reduced palm oil in okra soup, and 8,000 steps in Ikeja."
+  },
+  {
+    "id": "ath_seed_amina",
+    "name": "Amina Bello",
+    "contact": "amina.bello@gmail.com",
+    "fitnessGoal": "stamina",
+    "fitnessLevel": "Intermediate",
+    "joinedAt": "2026-09-12T01:22:35.995Z",
+    "syncedToGithub": false,
+    "notes": "Morning jump rope intervals, hydration tracking and compound walks in Abuja."
+  },
+  {
+    "id": "ath_seed_emeka",
+    "name": "Emeka Nwosu",
+    "contact": "0812 987 6543 (WhatsApp)",
+    "fitnessGoal": "muscle_gain",
+    "fitnessLevel": "Advanced",
+    "joinedAt": "2026-09-12T14:22:35.995Z",
+    "syncedToGithub": false,
+    "notes": "Under Armour gear lover, heavy dumbbell squats and high-protein Naija beans diet."
+  }
+]

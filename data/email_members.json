@@ -1,0 +1,30 @@
+[
+  {
+    "id": "ath_seed_amina",
+    "name": "Amina Bello",
+    "email": "amina.bello@gmail.com",
+    "subscribedToDaily": true,
+    "joinedAt": "2026-09-12T01:22:35.995Z"
+  },
+  {
+    "id": "ath_1789241206858_kyd61",
+    "name": "Chinedu Eze",
+    "email": "chinedu.eze@gmail.com",
+    "subscribedToDaily": true,
+    "joinedAt": "2026-09-12T19:26:50.937Z"
+  },
+  {
+    "id": "coach_aondoaversimeon2_gmail_com",
+    "name": "Coach Simeon (Head Coach)",
+    "email": "aondoaversimeon2@gmail.com",
+    "subscribedToDaily": true,
+    "joinedAt": "2026-09-12T20:24:03.724Z"
+  },
+  {
+    "id": "coach_aondoaversimeon_business_gmail_com",
+    "name": "Coach Simeon (Head Coach)",
+    "email": "aondoaversimeon.business@gmail.com",
+    "subscribedToDaily": true,
+    "joinedAt": "2026-09-12T20:24:03.724Z"
+  }
+]

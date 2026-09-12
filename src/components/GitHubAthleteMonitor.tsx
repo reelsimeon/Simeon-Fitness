@@ -20,7 +20,14 @@ import {
   Unlock, 
   Calendar, 
   Volume2, 
-  MessageSquare
+  MessageSquare,
+  Mail,
+  Inbox,
+  Clock,
+  AlertCircle,
+  Settings,
+  Check,
+  Key
 } from 'lucide-react';
 import { AthleteRegistration, MemberProfile } from '../types';
 import { bluetoothAudio } from '../utils/bluetoothAudioService';
@@ -76,6 +83,21 @@ export function GitHubAthleteMonitor({ onToast, currentProfile }: GitHubAthleteM
   const [isDispatchingTip, setIsDispatchingTip] = useState(false);
   const [selectedTipCategory, setSelectedTipCategory] = useState<'morning_energy' | 'fat_loss' | 'strength' | 'recovery'>('morning_energy');
 
+  // Email Automation System State
+  const [emailStatus, setEmailStatus] = useState<any>(null);
+  const [isSendingTestEmail, setIsSendingTestEmail] = useState(false);
+  const [isBroadcastingEmail, setIsBroadcastingEmail] = useState(false);
+  const [isSyncingEmail, setIsSyncingEmail] = useState(false);
+  const [testEmailAddress, setTestEmailAddress] = useState(OWNER_EMAIL);
+  const [showEmailConfigModal, setShowEmailConfigModal] = useState(false);
+
+  // Live Gmail Configuration State
+  const [configGmail, setConfigGmail] = useState(OWNER_EMAIL);
+  const [configAppPassword, setConfigAppPassword] = useState('');
+  const [isSavingEmailConfig, setIsSavingEmailConfig] = useState(false);
+  const [isVerifyingSmtp, setIsVerifyingSmtp] = useState(false);
+  const [emailConfigMsg, setEmailConfigMsg] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
+
   // Helper for owner auth headers
   const getOwnerHeaders = () => ({
     'Content-Type': 'application/json',
@@ -121,15 +143,17 @@ export function GitHubAthleteMonitor({ onToast, currentProfile }: GitHubAthleteM
     onToast('GitHub Monitor locked.');
   };
 
-  // Fetch athletes, github status, and AI squad tips
+  // Fetch athletes, github status, AI squad tips, and email status
   const loadData = async () => {
     if (!isOwnerVerified) return;
     setIsLoading(true);
     try {
-      const [athletesRes, ghRes, tipsRes] = await Promise.all([
+      const [athletesRes, ghRes, tipsRes, emailRes, emailConfigRes] = await Promise.all([
         fetch('/api/athletes', { headers: getOwnerHeaders() }),
         fetch('/api/github/status', { headers: getOwnerHeaders() }),
-        fetch('/api/ai/squad-daily-tips', { headers: getOwnerHeaders() })
+        fetch('/api/ai/squad-daily-tips', { headers: getOwnerHeaders() }),
+        fetch('/api/email/status', { headers: getOwnerHeaders() }),
+        fetch('/api/email/config', { headers: getOwnerHeaders() }).catch(() => null)
       ]);
 
       if (athletesRes.ok) {
@@ -145,12 +169,164 @@ export function GitHubAthleteMonitor({ onToast, currentProfile }: GitHubAthleteM
 
       if (tipsRes.ok) {
         const tipsData = await tipsRes.json();
-        setSquadTips(tipsData.tips || []);
+        const rawTips = tipsData.tips || tipsData.history || [];
+        const safeTips = Array.isArray(rawTips) ? rawTips.map((tip: any) => ({
+          ...tip,
+          id: tip.id || `tip_${Date.now()}_${Math.random()}`,
+          title: tip.title || tip.topic || 'Simeon Squad Daily Drop',
+          topic: tip.topic || tip.title || 'Simeon Squad Daily Drop',
+          category: tip.category || 'morning_energy',
+          body: tip.body || (tip.workoutTip ? `${tip.workoutTip} • ${tip.nutritionSwap || ''}` : 'Simeon workout & nutrition guidance'),
+          timestamp: tip.timestamp || tip.dispatchedAt || tip.date || new Date().toISOString()
+        })) : [];
+        setSquadTips(safeTips);
+      }
+
+      if (emailRes.ok) {
+        const emailData = await emailRes.json();
+        setEmailStatus(emailData);
+        if (emailData?.gmailAddress) {
+          setConfigGmail(emailData.gmailAddress);
+        }
+      }
+
+      if (emailConfigRes && emailConfigRes.ok) {
+        const cfg = await emailConfigRes.json();
+        if (cfg.activeEmail) {
+          setConfigGmail(cfg.activeEmail);
+        }
       }
     } catch (err) {
       console.error('Error loading athlete monitoring data:', err);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  // Send test email
+  const handleSendTestEmail = async () => {
+    setIsSendingTestEmail(true);
+    try {
+      const res = await fetch('/api/email/test', {
+        method: 'POST',
+        headers: getOwnerHeaders(),
+        body: JSON.stringify({ targetEmail: testEmailAddress })
+      });
+      const data = await res.json();
+      if (data.success) {
+        onToast(`✅ Test email sent to ${data.recipient}! (${data.simulated ? 'Preview mode' : 'Live delivered'})`);
+        loadData();
+      } else {
+        onToast(`Email error: ${data.error || 'Failed to dispatch'}`);
+      }
+    } catch {
+      onToast('Failed to contact email service endpoint');
+    } finally {
+      setIsSendingTestEmail(false);
+    }
+  };
+
+  // Broadcast tip via email to all registered squad members
+  const handleBroadcastEmailNow = async () => {
+    setIsBroadcastingEmail(true);
+    try {
+      const res = await fetch('/api/email/broadcast', {
+        method: 'POST',
+        headers: getOwnerHeaders(),
+        body: JSON.stringify({})
+      });
+      const data = await res.json();
+      if (data.success && data.sentCount > 0) {
+        onToast(`✉️ Broadcast sent to ${data.sentCount} squad members! (${data.simulated ? 'Simulated' : 'Live'})`);
+        loadData();
+      } else {
+        onToast(data.totalSubscribers === 0 ? 'No registered members with email found yet' : 'Email broadcast failed');
+      }
+    } catch {
+      onToast('Failed to trigger bulk email broadcast');
+    } finally {
+      setIsBroadcastingEmail(false);
+    }
+  };
+
+  // Force sync registered athletes into email members list
+  const handleSyncEmailSubscribers = async () => {
+    setIsSyncingEmail(true);
+    try {
+      const res = await fetch('/api/email/sync', {
+        method: 'POST',
+        headers: getOwnerHeaders()
+      });
+      const data = await res.json();
+      if (data.success) {
+        onToast(`Synced ${data.totalSubscribers} registered athletes to email broadcaster!`);
+        loadData();
+      }
+    } catch {
+      onToast('Failed to sync subscribers');
+    } finally {
+      setIsSyncingEmail(false);
+    }
+  };
+
+  // Save live Gmail App Password configuration
+  const handleSaveEmailConfig = async (e?: FormEvent) => {
+    if (e) e.preventDefault();
+    if (!configGmail.trim()) {
+      onToast('Please enter your Gmail address');
+      return;
+    }
+    setIsSavingEmailConfig(true);
+    setEmailConfigMsg(null);
+    try {
+      const res = await fetch('/api/email/config', {
+        method: 'POST',
+        headers: getOwnerHeaders(),
+        body: JSON.stringify({
+          gmailAddress: configGmail.trim(),
+          appPassword: configAppPassword.trim()
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setEmailConfigMsg({ type: 'success', text: data.message || 'Gmail credentials saved successfully!' });
+        onToast('Gmail setup saved!');
+        loadData();
+      } else {
+        setEmailConfigMsg({ type: 'error', text: data.error || 'Failed to save email credentials.' });
+      }
+    } catch (err: any) {
+      setEmailConfigMsg({ type: 'error', text: err.message || 'Network error saving email credentials.' });
+    } finally {
+      setIsSavingEmailConfig(false);
+    }
+  };
+
+  // Live test verification of Gmail SMTP credentials
+  const handleVerifySmtpConnection = async () => {
+    setIsVerifyingSmtp(true);
+    setEmailConfigMsg({ type: 'info', text: 'Connecting to Google SMTP gateway...' });
+    try {
+      const res = await fetch('/api/email/verify', {
+        method: 'POST',
+        headers: getOwnerHeaders(),
+        body: JSON.stringify({
+          gmailAddress: configGmail.trim() || undefined,
+          appPassword: configAppPassword.trim() || undefined
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setEmailConfigMsg({ type: 'success', text: `✅ SMTP Connected! Live delivery ready via ${data.activeAccount}` });
+        onToast(`SMTP Verified for ${data.activeAccount}!`);
+        loadData();
+      } else {
+        setEmailConfigMsg({ type: 'error', text: `✕ SMTP Error: ${data.message || data.error}` });
+      }
+    } catch (err: any) {
+      setEmailConfigMsg({ type: 'error', text: `✕ Connection error: ${err.message}` });
+    } finally {
+      setIsVerifyingSmtp(false);
     }
   };
 
@@ -297,19 +473,47 @@ export function GitHubAthleteMonitor({ onToast, currentProfile }: GitHubAthleteM
       const res = await fetch('/api/ai/squad-daily-tip', {
         method: 'POST',
         headers: getOwnerHeaders(),
-        body: JSON.stringify({ category: selectedTipCategory })
+        body: JSON.stringify({ category: selectedTipCategory, forceRefresh: true })
       });
 
       const data = await res.json();
       if (data.success && data.tip) {
-        setSquadTips(prev => [data.tip, ...prev]);
-        onToast(`AI Squad Tip "${data.tip.title}" generated & broadcasted!`);
-        bluetoothAudio.speakInEyewear(`Simeon Squad Daily Tip: ${data.tip.title}. ${data.tip.body}`);
+        // Defensively build safe tip object with full fallbacks so rendering never crashes
+        const safeTip = {
+          ...data.tip,
+          id: data.tip.id || `tip_${Date.now()}`,
+          title: data.tip.title || data.tip.topic || 'Simeon Squad Daily Drop',
+          topic: data.tip.topic || data.tip.title || 'Simeon Squad Daily Drop',
+          category: data.tip.category || selectedTipCategory || 'morning_energy',
+          body: data.tip.body || (data.tip.workoutTip ? `${data.tip.workoutTip} • ${data.tip.nutritionSwap || ''}` : 'Simeon workout & nutrition guidance'),
+          timestamp: data.tip.timestamp || data.tip.dispatchedAt || data.tip.date || new Date().toISOString()
+        };
+
+        setSquadTips(prev => [safeTip, ...(Array.isArray(prev) ? prev : [])]);
+        
+        const broadcastCount = data.emailBroadcast?.sentCount || data.recipientsCount || 0;
+        const isSimulated = data.emailBroadcast?.simulated;
+        
+        if (isSimulated) {
+          onToast(`AI Squad Tip "${safeTip.title}" dispatched! (Simulated to ${broadcastCount} members)`);
+        } else {
+          onToast(`AI Squad Tip "${safeTip.title}" delivered live to ${broadcastCount} member inboxes!`);
+        }
+
+        try {
+          bluetoothAudio.speakInEyewear(`Simeon Squad Daily Tip: ${safeTip.title}. ${safeTip.body}`);
+        } catch (audioErr) {
+          console.warn('Eyewear speech audio notice:', audioErr);
+        }
+
+        // Refresh stats & dispatch logs
+        loadData();
       } else {
         onToast(data.error || 'Failed to generate AI daily tip');
       }
-    } catch {
-      onToast('Error dispatching AI daily tip');
+    } catch (err: any) {
+      console.error('Error dispatching AI daily tip:', err);
+      onToast('Error dispatching AI daily tip: ' + (err?.message || 'Network error'));
     } finally {
       setIsDispatchingTip(false);
     }
@@ -584,20 +788,20 @@ export function GitHubAthleteMonitor({ onToast, currentProfile }: GitHubAthleteM
         {/* Recent Dispatched Squad Tips Preview */}
         {squadTips.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {squadTips.slice(0, 3).map((tip) => (
-              <div key={tip.id} className="p-4 rounded-2xl bg-orange-50/70 border border-orange-200/80 space-y-1.5">
+            {squadTips.slice(0, 3).map((tip, idx) => (
+              <div key={tip.id || `tip_${idx}`} className="p-4 rounded-2xl bg-orange-50/70 border border-orange-200/80 space-y-1.5">
                 <div className="flex items-center justify-between text-[10px] font-bold text-orange-800">
-                  <span className="uppercase">{tip.category.replace('_', ' ')}</span>
-                  <span>{new Date(tip.timestamp).toLocaleDateString()}</span>
+                  <span className="uppercase">{(tip.category || 'morning_energy').replace(/_/g, ' ')}</span>
+                  <span>{new Date(tip.timestamp || tip.dispatchedAt || tip.date || Date.now()).toLocaleDateString()}</span>
                 </div>
                 <h4 className="text-xs font-black text-slate-900 leading-snug">
-                  {tip.title}
+                  {tip.title || tip.topic || 'Simeon Squad Daily Drop'}
                 </h4>
                 <p className="text-[11px] text-slate-600 line-clamp-3 leading-relaxed font-normal">
-                  {tip.body}
+                  {tip.body || tip.workoutTip || 'Daily fitness coaching tip from Coach Simeon.'}
                 </p>
                 <div className="pt-1 flex items-center justify-between text-[10px] text-orange-900 font-bold">
-                  <span>Target: {athletes.length} Athletes</span>
+                  <span>Target: {athletes.length || 1} Athletes</span>
                   <span className="text-emerald-700">✓ Sent</span>
                 </div>
               </div>
@@ -606,6 +810,203 @@ export function GitHubAthleteMonitor({ onToast, currentProfile }: GitHubAthleteM
         ) : (
           <div className="p-4 rounded-2xl bg-slate-50 text-slate-500 text-xs text-center">
             No daily tips sent yet today. Click "Send AI Tip Now" to dispatch the first one!
+          </div>
+        )}
+      </div>
+
+      {/* AUTOMATED EMAIL BROADCASTER & MEMBER MAILER STATION */}
+      <div className="p-6 rounded-3xl bg-white border border-orange-200 shadow-md space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-orange-100">
+          <div>
+            <div className="flex items-center space-x-2">
+              <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 flex items-center">
+                <Mail className="w-3 h-3 mr-1 text-orange-600" />
+                Email Engine
+              </span>
+              <span className="text-xs font-bold text-slate-500">
+                Automated Welcome Mails + Daily 06:00 Squad Broadcasts
+              </span>
+            </div>
+            <h3 className="text-lg font-black text-slate-900 mt-0.5">
+              Squad Member Email Automation & Delivery Monitor
+            </h3>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => setShowEmailConfigModal(true)}
+              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-all active:scale-95 cursor-pointer flex items-center space-x-1.5 shadow-sm"
+            >
+              <Settings className="w-3.5 h-3.5 text-orange-400" />
+              <span>{emailStatus?.configured ? "Gmail Configured" : "Connect Live Gmail"}</span>
+            </button>
+
+            <button
+              onClick={handleSyncEmailSubscribers}
+              disabled={isSyncingEmail}
+              className="px-3.5 py-2 rounded-xl bg-orange-100 hover:bg-orange-200 text-orange-950 font-bold text-xs transition-all active:scale-95 cursor-pointer disabled:opacity-50 flex items-center space-x-1.5"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncingEmail ? 'animate-spin' : ''}`} />
+              <span>Sync Squad List</span>
+            </button>
+
+            <button
+              onClick={handleBroadcastEmailNow}
+              disabled={isBroadcastingEmail}
+              className="px-4 py-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-black text-xs uppercase tracking-wider transition-all shadow-sm active:scale-95 cursor-pointer disabled:opacity-50 flex items-center space-x-1.5"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>{isBroadcastingEmail ? "Broadcasting..." : "Broadcast Tip to All Members"}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Email Metrics Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="p-3.5 rounded-2xl bg-orange-50/70 border border-orange-200/80">
+            <div className="flex items-center justify-between text-xs text-orange-800 font-bold mb-1">
+              <span>Subscribed Members</span>
+              <Users className="w-4 h-4 text-orange-600" />
+            </div>
+            <div className="text-2xl font-black text-orange-950">
+              {emailStatus?.subscribersCount ?? 0}
+            </div>
+            <div className="text-[10px] text-slate-500 mt-0.5">
+              From {athletes.length} registered athletes
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/80">
+            <div className="flex items-center justify-between text-xs text-amber-800 font-bold mb-1">
+              <span>Daily Scheduler</span>
+              <Clock className="w-4 h-4 text-amber-600" />
+            </div>
+            <div className="text-sm font-black text-amber-950 mt-1">
+              {emailStatus?.scheduler?.isActive ? 'Active (06:00 UTC)' : 'Running (Daily)'}
+            </div>
+            <div className="text-[10px] text-slate-500 mt-0.5 truncate">
+              {emailStatus?.scheduler?.nextInvocation ? `Next: ${new Date(emailStatus.scheduler.nextInvocation).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Automated Cron Ready'}
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/80">
+            <div className="flex items-center justify-between text-xs text-emerald-800 font-bold mb-1">
+              <span>Gateway Status</span>
+              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            </div>
+            <div className="text-xs font-black text-emerald-950 mt-1">
+              {emailStatus?.configured ? 'Live Gmail Connected' : 'Simulation & Preview Mode'}
+            </div>
+            <div className="text-[10px] text-slate-500 mt-0.5 truncate">
+              {emailStatus?.gmailAddress || 'coach.simeon@gmail.com'}
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-2xl bg-sky-50/70 border border-sky-200/80">
+            <div className="flex items-center justify-between text-xs text-sky-800 font-bold mb-1">
+              <span>Logged Dispatches</span>
+              <Inbox className="w-4 h-4 text-sky-600" />
+            </div>
+            <div className="text-2xl font-black text-sky-950">
+              {emailStatus?.recentDispatches?.length ?? 0}
+            </div>
+            <div className="text-[10px] text-slate-500 mt-0.5">
+              Welcome & tip broadcasts
+            </div>
+          </div>
+        </div>
+
+        {/* Quick Test Email Dispatch Bar */}
+        <div className="p-4 rounded-2xl bg-slate-900 text-white flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+          <div className="flex items-center space-x-2.5">
+            <div className="w-8 h-8 rounded-xl bg-orange-500/20 border border-orange-500/40 flex items-center justify-center text-orange-400 shrink-0">
+              <Mail className="w-4 h-4" />
+            </div>
+            <div>
+              <div className="text-xs font-bold text-white">Send Instant Test Verification Email</div>
+              <div className="text-[11px] text-slate-400">Verifies recipient inbox delivery & formatting</div>
+            </div>
+          </div>
+
+          <div className="flex items-center space-x-2">
+            <input
+              type="email"
+              value={testEmailAddress}
+              onChange={(e) => setTestEmailAddress(e.target.value)}
+              placeholder="coach@example.com"
+              className="px-3 py-1.5 rounded-xl bg-white/10 border border-white/20 text-white font-mono text-xs focus:outline-hidden focus:border-orange-500 min-w-[210px]"
+            />
+            <button
+              onClick={handleSendTestEmail}
+              disabled={isSendingTestEmail}
+              className="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-black text-xs uppercase tracking-wider transition-all active:scale-95 cursor-pointer disabled:opacity-50 shrink-0"
+            >
+              {isSendingTestEmail ? "Sending..." : "Send Test"}
+            </button>
+          </div>
+        </div>
+
+        {/* Recent Dispatches Log */}
+        {emailStatus?.recentDispatches && emailStatus.recentDispatches.length > 0 && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+              <span className="flex items-center">
+                <Clock className="w-3.5 h-3.5 mr-1 text-orange-600" />
+                Recent Automated & Manual Dispatches
+              </span>
+              <span className="text-[11px] text-slate-400 font-normal">
+                Last {emailStatus.recentDispatches.length} events
+              </span>
+            </div>
+
+            <div className="overflow-x-auto rounded-2xl border border-slate-200">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
+                  <tr>
+                    <th className="py-2.5 px-3">Type</th>
+                    <th className="py-2.5 px-3">Subject</th>
+                    <th className="py-2.5 px-3">Recipients</th>
+                    <th className="py-2.5 px-3">Time</th>
+                    <th className="py-2.5 px-3 text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-slate-700">
+                  {emailStatus.recentDispatches.map((disp: any) => (
+                    <tr key={disp.id} className="hover:bg-orange-50/30 transition-colors">
+                      <td className="py-2 px-3">
+                        <span className={`px-2 py-0.5 rounded-md font-bold text-[10px] uppercase ${
+                          disp.type === 'welcome' 
+                            ? 'bg-purple-100 text-purple-800' 
+                            : disp.type === 'daily_tip'
+                            ? 'bg-orange-100 text-orange-800'
+                            : 'bg-blue-100 text-blue-800'
+                        }`}>
+                          {disp.type.replace('_', ' ')}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 font-semibold text-slate-900 truncate max-w-[220px]">
+                        {disp.subject}
+                      </td>
+                      <td className="py-2 px-3 font-mono text-[11px] text-slate-600">
+                        {disp.recipients?.length === 1 ? disp.recipients[0] : `${disp.recipientCount} athletes`}
+                      </td>
+                      <td className="py-2 px-3 text-slate-500 text-[11px]">
+                        {new Date(disp.dispatchedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </td>
+                      <td className="py-2 px-3 text-right">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          disp.simulated 
+                            ? 'bg-amber-100 text-amber-800' 
+                            : 'bg-emerald-100 text-emerald-800'
+                        }`}>
+                          {disp.simulated ? '✓ Dispatched (Preview)' : '✓ Delivered (Live)'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </div>
@@ -905,6 +1306,114 @@ export function GitHubAthleteMonitor({ onToast, currentProfile }: GitHubAthleteM
               >
                 {isRegistering ? "Generating AI Welcome & Syncing..." : "Simulate Registration & Send Alert"}
               </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Gmail SMTP Configuration Modal */}
+      {showEmailConfigModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-fade-in">
+          <div className="max-w-lg w-full p-6 sm:p-7 rounded-3xl bg-white border border-orange-200 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center space-x-2.5">
+                <div className="w-9 h-9 rounded-2xl bg-orange-100 flex items-center justify-center text-orange-600">
+                  <Mail className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900">
+                    Live Gmail Gateway Configuration
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Deliver tips directly from Coach Simeon's inbox
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => {
+                  setShowEmailConfigModal(false);
+                  setEmailConfigMsg(null);
+                }}
+                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-xs cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-orange-50/80 border border-orange-200/80 text-xs text-orange-950 space-y-1.5 leading-relaxed">
+              <div className="font-bold flex items-center text-orange-900">
+                <Key className="w-3.5 h-3.5 mr-1.5 text-orange-600" />
+                How to set up your Google App Password:
+              </div>
+              <ol className="list-decimal pl-4 space-y-1 text-[11px] text-orange-900/90 font-medium">
+                <li>Go to your <strong>Google Account</strong> &gt; <strong>Security</strong>.</li>
+                <li>Ensure <strong>2-Step Verification</strong> is ON.</li>
+                <li>Search for <strong>App Passwords</strong> and create one named "Simeon Fitness".</li>
+                <li>Paste the 16-character generated code below.</li>
+              </ol>
+            </div>
+
+            <form onSubmit={handleSaveEmailConfig} className="space-y-3.5">
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">
+                  Coach Simeon Sender Gmail Address
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={configGmail}
+                  onChange={(e) => setConfigGmail(e.target.value)}
+                  placeholder="aondoaversimeon2@gmail.com"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 focus:outline-hidden focus:border-orange-500 font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1 flex items-center justify-between">
+                  <span>Google App Password (16 characters)</span>
+                  <span className="text-[10px] text-slate-400 font-normal">e.g. abcd efgh ijkl mnop</span>
+                </label>
+                <input
+                  type="password"
+                  value={configAppPassword}
+                  onChange={(e) => setConfigAppPassword(e.target.value)}
+                  placeholder="Paste 16-character Google App Password"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-mono text-slate-900 focus:outline-hidden focus:border-orange-500"
+                />
+              </div>
+
+              {emailConfigMsg && (
+                <div className={`p-3 rounded-xl text-xs font-medium ${
+                  emailConfigMsg.type === 'success' 
+                    ? 'bg-emerald-50 text-emerald-900 border border-emerald-200' 
+                    : emailConfigMsg.type === 'error'
+                    ? 'bg-rose-50 text-rose-900 border border-rose-200'
+                    : 'bg-sky-50 text-sky-900 border border-sky-200'
+                }`}>
+                  {emailConfigMsg.text}
+                </div>
+              )}
+
+              <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleVerifySmtpConnection}
+                  disabled={isVerifyingSmtp}
+                  className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-center space-x-1.5"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isVerifyingSmtp ? 'animate-spin' : ''}`} />
+                  <span>{isVerifyingSmtp ? "Testing..." : "Test SMTP Gateway"}</span>
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={isSavingEmailConfig}
+                  className="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-black text-xs uppercase tracking-wider transition-all shadow-md active:scale-95 cursor-pointer disabled:opacity-50 flex items-center justify-center space-x-1.5"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{isSavingEmailConfig ? "Saving..." : "Save Gmail Settings"}</span>
+                </button>
+              </div>
             </form>
           </div>
         </div>

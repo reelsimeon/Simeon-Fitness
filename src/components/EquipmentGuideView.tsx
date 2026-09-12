@@ -48,10 +48,10 @@ export function EquipmentGuideView({ onStartWorkoutTab }: EquipmentGuideViewProp
               Live Equipment Directory
             </span>
             <h2 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight">
-              Comic Under Armour Biomechanics & Gym Fleet Guide
+              Realistic Under Armour Biomechanics & Gym Fleet Guide
             </h2>
             <p className="text-orange-100 text-xs sm:text-sm max-w-2xl leading-relaxed font-medium">
-              Study proper exercise biomechanics with our comic human real Num's figure — a Nigerian athletic model dressed in Under Armour HeatGear. Hear Coach Simeon's Nigerian voice cues, master tempo, joint angles, and Nigerian home-gym alternatives.
+              Study proper exercise biomechanics with our realistic Nigerian athletic male model dressed in Under Armour performance compression gear. Hear Coach Simeon's Nigerian voice cues, master tempo, joint angles, and Nigerian home-gym alternatives.
             </p>
           </div>
 

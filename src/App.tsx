@@ -16,6 +16,7 @@ import { MachineTrackerView } from './components/MachineTrackerView';
 import { BluetoothEyewearController } from './components/BluetoothEyewearController';
 import { UnderArmourStoreView } from './components/UnderArmourStoreView';
 import { GitHubAthleteMonitor } from './components/GitHubAthleteMonitor';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { MobileDeviceFrame } from './components/MobileDeviceFrame';
 import { MobileAppHeader } from './components/MobileAppHeader';
 import { MobileBottomNav } from './components/MobileBottomNav';
@@ -246,10 +247,12 @@ export default function App() {
         )}
 
         {activeTab === 'github_monitor' && (
-          <GitHubAthleteMonitor
-            onToast={showToast}
-            currentProfile={memberProfile}
-          />
+          <ErrorBoundary fallbackTitle="GitHub Monitor & AI Dispatch">
+            <GitHubAthleteMonitor
+              onToast={showToast}
+              currentProfile={memberProfile}
+            />
+          </ErrorBoundary>
         )}
 
         {activeTab === 'machines' && (

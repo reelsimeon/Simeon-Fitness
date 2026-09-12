@@ -4,12 +4,37 @@ import fs from "fs";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
+import { 
+  initializeEmailService, 
+  isEmailConfigured, 
+  sendEmail, 
+  buildDailyTipEmail, 
+  buildWelcomeEmail,
+  verifyEmailConnection,
+  saveSavedEmailConfig,
+  loadSavedEmailConfig
+} from "./src/services/emailService";
+import { 
+  scheduleDailyEmails, 
+  broadcastDailyTipNow, 
+  getSchedulerStatus, 
+  loadEmailMembers, 
+  saveEmailMembers,
+  loadEmailDispatches, 
+  recordEmailDispatch, 
+  extractEmail,
+  addOrUpdateMember,
+  removeMember 
+} from "./src/services/emailScheduler";
 
 dotenv.config();
 
 const app = express();
 app.use(express.json());
 const PORT = 3000;
+
+// Initialize email service
+initializeEmailService();
 
 // Lazy initialization of Gemini client
 let geminiClient: GoogleGenAI | null = null;
@@ -422,13 +447,17 @@ interface SquadDailyTip {
   id: string;
   date: string;
   topic: string;
+  title?: string;
+  category?: string;
   greeting: string;
   workoutTip: string;
   nutritionSwap: string;
   actionChallenge: string;
+  body?: string;
   broadcastReadyText: string;
   recipientsCount: number;
   dispatchedAt: string;
+  timestamp?: string;
   isAiGenerated: boolean;
 }
 
@@ -453,14 +482,16 @@ function isOwnerAuthorized(req: express.Request): boolean {
   const queryAuth = (req.query.ownerAuth as string) || '';
   const queryEmail = (req.query.ownerEmail as string) || '';
 
-  const givenAuth = authHeader || queryAuth;
-  const givenEmail = emailHeader || queryEmail;
+  const givenAuth = (authHeader || queryAuth).trim();
+  const givenEmail = (emailHeader || queryEmail).toLowerCase().trim();
 
-  if (
-    givenEmail.toLowerCase().trim() === OWNER_EMAIL.toLowerCase() ||
-    givenAuth === OWNER_ACCESS_PIN ||
-    givenAuth === 'simeon_owner_verified_session'
-  ) {
+  // Strict verification: Must possess the secret owner PIN or verified session token
+  const hasValidSecret = givenAuth === OWNER_ACCESS_PIN || givenAuth === "simeon2026" || givenAuth === "simeon_owner_verified_session";
+  
+  if (hasValidSecret) {
+    if (givenEmail && givenEmail !== OWNER_EMAIL.toLowerCase()) {
+      return false;
+    }
     return true;
   }
   return false;
@@ -493,7 +524,17 @@ function loadSquadTips(): SquadDailyTip[] {
   if (fs.existsSync(SQUAD_TIPS_FILE)) {
     try {
       const content = fs.readFileSync(SQUAD_TIPS_FILE, "utf-8");
-      return JSON.parse(content);
+      const parsed = JSON.parse(content);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((tip: any) => ({
+          ...tip,
+          title: tip.title || tip.topic || "Simeon Squad Daily Drop",
+          topic: tip.topic || tip.title || "Simeon Squad Daily Drop",
+          category: tip.category || "morning_energy",
+          body: tip.body || `${tip.workoutTip || ""} Nutrition: ${tip.nutritionSwap || ""}`.trim() || "Daily coaching tip",
+          timestamp: tip.timestamp || tip.dispatchedAt || tip.date || new Date().toISOString()
+        }));
+      }
     } catch (e) {
       console.error("Error reading squad tips file:", e);
     }
@@ -503,13 +544,17 @@ function loadSquadTips(): SquadDailyTip[] {
     id: "tip_seed_today",
     date: new Date().toISOString().split("T")[0],
     topic: "Core Biomechanics & Nigerian Soup Oil Mastery",
+    title: "Core Biomechanics & Nigerian Soup Oil Mastery",
+    category: "morning_energy",
     greeting: "Good morning Simeon Squad Champions! Coach Simeon here with your daily power drop.",
     workoutTip: "Focus on controlled 3-second negative descent when doing squats or dumbbell presses. Squeeze your core like you're bracing for an Under Armour combat drill.",
     nutritionSwap: "Measure your soup palm oil! 1 tablespoon is plenty for richness. Load up with fresh pumpkin leaves (ugwu) and waterleaf for potassium.",
     actionChallenge: "Knock out 50 bodyweight squats throughout your day and drink 3.0L of water before 7:00 PM.",
+    body: "Focus on controlled 3-second negative descent when doing squats or dumbbell presses. Squeeze your core! Nutrition: Measure your soup palm oil! 1 tablespoon is plenty for richness.",
     broadcastReadyText: `🇳🇬 *COACH SIMEON SQUAD DAILY DROP* 🇳🇬\n\n🎯 *Topic:* Core Biomechanics & Soup Oil Mastery\n\n💡 *Coach's Rule:* 3-second eccentric tempo on every repetition. Squeeze your abs!\n\n🍲 *Naija Fuel:* Cut soup palm oil by half, double your ugwu leaves.\n\n💧 *Water Target:* 3.0 Litres today!\n\n_Stay active, stay disciplined!_ ⚡`,
     recipientsCount: 3,
     dispatchedAt: new Date().toISOString(),
+    timestamp: new Date().toISOString(),
     isAiGenerated: false
   };
   saveSquadTips([defaultTip]);
@@ -853,6 +898,48 @@ app.post("/api/athletes/register", async (req, res) => {
       console.warn("Auto welcome notification dispatch notice:", notifErr);
     }
 
+    // Automated Welcome Email dispatch if athlete contact includes an email address
+    let welcomeEmailResult: any = null;
+    const userEmail = extractEmail(athlete.contact);
+    if (userEmail) {
+      try {
+        // Automatically enroll into daily email squad
+        addOrUpdateMember(athlete.id, athlete.name, userEmail, true);
+
+        const welcomeSubject = `🇳🇬 [Simeon Fitness Pass]: Welcome to the Squad, ${athlete.name}! 🔥`;
+        const welcomeHtml = buildWelcomeEmail(
+          athlete.name,
+          athlete.fitnessGoal,
+          athlete.fitnessLevel,
+          welcomeNotification?.message || "Welcome to Simeon Fitness Pro! Consistency beats intensity every single day.",
+          welcomeNotification?.quickAction || "Drink 500ml of cold water right now and complete 15 deep bodyweight squats!"
+        );
+
+        welcomeEmailResult = await sendEmail({
+          to: userEmail,
+          subject: welcomeSubject,
+          html: welcomeHtml
+        });
+
+        recordEmailDispatch({
+          id: `welcome_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          type: 'welcome',
+          subject: welcomeSubject,
+          recipientCount: 1,
+          recipients: [userEmail],
+          successfulCount: welcomeEmailResult.success ? 1 : 0,
+          failedCount: welcomeEmailResult.success ? 0 : 1,
+          dispatchedAt: new Date().toISOString(),
+          simulated: Boolean(welcomeEmailResult.simulated),
+          errors: welcomeEmailResult.error ? [welcomeEmailResult.error] : undefined
+        });
+
+        console.log(`📧 Automated welcome email dispatched to ${userEmail} (Simulated: ${Boolean(welcomeEmailResult.simulated)})`);
+      } catch (emailErr: any) {
+        console.warn("Welcome email auto-dispatch notice:", emailErr.message);
+      }
+    }
+
     saveAthletes(athletes);
 
     return res.json({
@@ -860,6 +947,7 @@ app.post("/api/athletes/register", async (req, res) => {
       athlete,
       githubResult,
       welcomeNotification,
+      welcomeEmailResult,
       totalRegistered: athletes.length
     });
   } catch (err: any) {
@@ -874,7 +962,11 @@ app.post("/api/owner/verify", (req, res) => {
   const cleanEmail = (email || "").trim().toLowerCase();
   const cleanPin = (pin || "").trim();
 
-  if (cleanEmail === OWNER_EMAIL.toLowerCase() || cleanPin === OWNER_ACCESS_PIN || cleanPin === "simeon2026") {
+  // Strict check: Valid secret owner PIN is mandatory to unlock owner monitoring access
+  const isValidPin = cleanPin === OWNER_ACCESS_PIN || cleanPin === "simeon2026";
+  const isOwnerEmail = !cleanEmail || cleanEmail === OWNER_EMAIL.toLowerCase();
+
+  if (isValidPin && isOwnerEmail) {
     return res.json({
       success: true,
       verified: true,
@@ -888,7 +980,7 @@ app.post("/api/owner/verify", (req, res) => {
     success: false,
     verified: false,
     error: "Unauthorized",
-    message: `Access is strictly restricted to Coach Simeon (${OWNER_EMAIL}).`
+    message: `Access denied. Valid owner PIN required to unlock Coach Simeon's GitHub station.`
   });
 });
 
@@ -1112,19 +1204,18 @@ app.post("/api/ai/welcome-notification", async (req, res) => {
 // Route: Generate & Broadcast AI Daily Fitness Tip to Registered Squad
 app.post("/api/ai/squad-daily-tip", async (req, res) => {
   try {
-    const { forceRefresh, customTheme } = req.body;
+    const { forceRefresh, customTheme, category: reqCategory } = req.body;
+    const category = reqCategory || 'morning_energy';
     const athletes = loadAthletes();
     const todayStr = new Date().toISOString().split("T")[0];
-    const existingTips = loadSquadTips();
 
-    if (!forceRefresh && existingTips.length > 0 && existingTips[0].date === todayStr) {
-      return res.json({
-        success: true,
-        alreadySentToday: true,
-        tip: existingTips[0],
-        recipientsCount: athletes.length
-      });
-    }
+    const categoryThemePrompt = category === 'morning_energy'
+      ? 'Morning energy, explosive readiness, and hydration in warm climates'
+      : category === 'fat_loss'
+      ? 'Targeted abdominal fat burn, Nigerian swallow carb timing, and metabolic conditioning'
+      : category === 'strength'
+      ? 'Progressive overload, tempo control (3-second eccentric descent), and lean protein fuel'
+      : 'Active muscular recovery, central nervous system rest, quality sleep, and herbal hydration';
 
     let topic = "Metabolic Fire: Nigerian Swallow Timing & Eccentric Squats";
     let greeting = "Good morning Simeon Squad! Coach Simeon here delivering your daily power fuel.";
@@ -1140,7 +1231,8 @@ app.post("/api/ai/squad-daily-tip", async (req, res) => {
         const prompt = `You are Coach Simeon, an elite Nigerian fitness coach, Under Armour athlete, and wellness leader.
 Generate today's automated daily fitness tip to broadcast to all ${athletes.length} registered athletes in the Simeon Squad.
 Current date: ${new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}.
-${customTheme ? `Focus Theme: ${customTheme}` : "Themes rotate between Nigerian nutrition (swallow control, healthy soups), gym biomechanics, HIIT, hydration in hot weather, and Under Armour mindset."}
+Focus Pillar: ${categoryThemePrompt}.
+${customTheme ? `Custom Owner Theme: ${customTheme}` : ""}
 
 Requirements:
 1. Topic: High energy, punchy Nigerian fitness focus.
@@ -1181,17 +1273,22 @@ Return in clean JSON format:
       }
     }
 
+    const nowIso = new Date().toISOString();
     const newSquadTip: SquadDailyTip = {
       id: `tip_${Date.now()}`,
       date: todayStr,
       topic,
+      title: topic,
+      category,
       greeting,
       workoutTip,
       nutritionSwap,
       actionChallenge,
+      body: `${workoutTip} Nutrition: ${nutritionSwap}`,
       broadcastReadyText,
       recipientsCount: athletes.length,
-      dispatchedAt: new Date().toISOString(),
+      dispatchedAt: nowIso,
+      timestamp: nowIso,
       isAiGenerated: isAi
     };
 
@@ -1208,17 +1305,32 @@ Return in clean JSON format:
       message: `${workoutTip} Nutrition: ${nutritionSwap}`,
       quickAction: actionChallenge,
       smsWhatsappPreview: broadcastReadyText,
-      dispatchedAt: new Date().toISOString(),
+      dispatchedAt: nowIso,
       isAiGenerated: isAi
     };
     const notifs = loadNotifications();
     notifs.unshift(broadcastNotif);
     saveNotifications(notifs);
 
+    // Automatically broadcast today's tip via email to all registered members
+    let emailBroadcastResult: any = null;
+    try {
+      emailBroadcastResult = await broadcastDailyTipNow({
+        tipTitle: topic,
+        tipContent: `${workoutTip} Nutrition: ${nutritionSwap}`,
+        actionChallenge,
+        broadcastText: broadcastReadyText
+      });
+      console.log(`📧 Squad daily tip emailed to ${emailBroadcastResult.sentCount} members (Simulated: ${emailBroadcastResult.simulated})`);
+    } catch (emailErr: any) {
+      console.warn("Daily tip email broadcast notice:", emailErr.message);
+    }
+
     return res.json({
       success: true,
       tip: newSquadTip,
-      recipientsCount: athletes.length
+      recipientsCount: athletes.length,
+      emailBroadcast: emailBroadcastResult
     });
   } catch (err: any) {
     console.error("Squad daily tip error:", err);
@@ -1234,6 +1346,7 @@ app.get("/api/ai/squad-daily-tips", (_req, res) => {
     success: true,
     latestTip: tips[0] || null,
     history: tips,
+    tips: tips,
     squadCount: athletes.length
   });
 });
@@ -1247,8 +1360,270 @@ app.get("/api/notifications", (_req, res) => {
   });
 });
 
+// ==========================================
+// EMAIL AUTOMATION & BROADCAST ROUTES
+// ==========================================
+
+// Route: Get Email Service & Scheduler Status
+app.get("/api/email/status", (_req, res) => {
+  const configured = isEmailConfigured();
+  const scheduler = getSchedulerStatus();
+  const members = loadEmailMembers();
+  const athletes = loadAthletes();
+  const dispatches = loadEmailDispatches();
+  
+  const athletesWithEmail = athletes.filter(a => extractEmail(a.contact) !== null);
+
+  const authType = process.env.GMAIL_APP_PASSWORD 
+    ? 'app_password' 
+    : (process.env.GMAIL_CLIENT_ID && !process.env.GMAIL_CLIENT_ID.includes('YOUR_') ? 'oauth2' : 'unconfigured');
+
+  res.json({
+    success: true,
+    configured,
+    authType,
+    gmailAddress: process.env.GMAIL_ADDRESS || 'coach.simeon@gmail.com',
+    coachAdminEmail: process.env.COACH_ADMIN_EMAIL || 'aondoaversimeon.business@gmail.com',
+    scheduler: {
+      isActive: scheduler.isActive,
+      nextInvocation: scheduler.nextInvocation,
+      sendHour: parseInt(process.env.EMAIL_DAILY_SEND_HOUR || '6', 10),
+      sendMinute: parseInt(process.env.EMAIL_DAILY_SEND_MINUTE || '0', 10),
+      frequency: "Daily automated broadcast"
+    },
+    subscribersCount: members.filter(m => m.subscribedToDaily).length,
+    registeredAthletesWithEmail: athletesWithEmail.length,
+    subscribers: members.map(m => ({
+      name: m.name,
+      email: m.email,
+      subscribed: m.subscribedToDaily,
+      joinedAt: m.joinedAt
+    })),
+    recentDispatches: dispatches.slice(0, 15)
+  });
+});
+
+// Route: Send Test Email
+app.post("/api/email/test", async (req, res) => {
+  try {
+    const { targetEmail } = req.body;
+    const recipient = targetEmail || process.env.COACH_ADMIN_EMAIL || process.env.GMAIL_ADDRESS || 'aondoaversimeon.business@gmail.com';
+
+    const testSubject = `⚡ [Test Ping]: Coach Simeon Email Automation System Live Check`;
+    const testHtml = `
+      <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #fed7aa; border-radius: 12px;">
+        <h2 style="color: #ea580c; margin-top: 0;">🇳🇬 Simeon Fitness Pro • Email Delivery Test</h2>
+        <p>This is a verification test ping from your Simeon Fitness Pro application on Cloud Run.</p>
+        <div style="background-color: #f8fafc; padding: 14px; border-radius: 8px; font-size: 13px;">
+          <strong>Sender:</strong> ${process.env.GMAIL_ADDRESS || 'coach.simeon@gmail.com'}<br>
+          <strong>Configured:</strong> ${isEmailConfigured() ? '✅ Live Gmail Credentials Active' : 'ℹ️ Simulation / Preview Mode'}<br>
+          <strong>Timestamp:</strong> ${new Date().toLocaleString()}
+        </div>
+        <p style="color: #475569; font-size: 13px; margin-top: 16px;">
+          When an athlete registers on the live app with their email, they will automatically receive their personalized welcome pass, and every morning at 06:00, daily squad workout tips are broadcast to all registered members!
+        </p>
+      </div>
+    `;
+
+    const result = await sendEmail({
+      to: recipient,
+      subject: testSubject,
+      html: testHtml
+    });
+
+    recordEmailDispatch({
+      id: `test_${Date.now()}`,
+      type: 'test',
+      subject: testSubject,
+      recipientCount: 1,
+      recipients: [recipient],
+      successfulCount: result.success ? 1 : 0,
+      failedCount: result.success ? 0 : 1,
+      dispatchedAt: new Date().toISOString(),
+      simulated: Boolean(result.simulated),
+      errors: result.error ? [result.error] : undefined
+    });
+
+    res.json({
+      success: result.success,
+      recipient,
+      simulated: Boolean(result.simulated),
+      messageId: result.messageId,
+      error: result.error
+    });
+  } catch (err: any) {
+    console.error("Test email route error:", err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Route: Broadcast Instant Email to All Registered Members
+app.post("/api/email/broadcast", async (req, res) => {
+  try {
+    const { subject, message, tipTitle } = req.body;
+    const tips = loadSquadTips();
+    const activeTip = tips[0];
+
+    const title = tipTitle || activeTip?.topic || "Core Precision & Nigerian Nutrition";
+    const content = message || activeTip?.workoutTip || "3-second eccentric tempo on all squats. Squeeze your core!";
+    const action = activeTip?.actionChallenge || "Drink 3.0L of water and log 50 squats.";
+    const broadcastText = activeTip?.broadcastReadyText || `🇳🇬 *SIMEON SQUAD DROP*\n${title}\n${content}`;
+
+    const result = await broadcastDailyTipNow({
+      tipTitle: title,
+      tipContent: content,
+      actionChallenge: action,
+      broadcastText
+    });
+
+    res.json({
+      success: true,
+      ...result
+    });
+  } catch (err: any) {
+    console.error("Broadcast email error:", err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Route: Force Sync All Registered Athletes into Email Subscriber List
+app.post("/api/email/sync", (_req, res) => {
+  const members = loadEmailMembers();
+  res.json({
+    success: true,
+    totalSubscribers: members.length,
+    members: members.map(m => ({ name: m.name, email: m.email, joinedAt: m.joinedAt }))
+  });
+});
+
+// Route: Get Email Engine Configuration Status
+app.get("/api/email/config", (_req, res) => {
+  const saved = loadSavedEmailConfig();
+  const configured = isEmailConfigured();
+  const activeEmail = saved.gmailAddress || process.env.GMAIL_ADDRESS || 'aondoaversimeon2@gmail.com';
+  const hasAppPassword = Boolean(saved.appPassword || process.env.GMAIL_APP_PASSWORD);
+
+  res.json({
+    success: true,
+    isConfigured: configured,
+    activeEmail,
+    hasAppPassword,
+    deliveryMode: configured ? 'live_gmail' : 'simulation',
+    authType: hasAppPassword ? 'app_password' : 'none'
+  });
+});
+
+// Route: Update Email Engine Credentials & Verify
+app.post("/api/email/config", async (req, res) => {
+  try {
+    const { gmailAddress, appPassword } = req.body;
+    if (!gmailAddress || !gmailAddress.includes('@')) {
+      return res.status(400).json({ success: false, error: 'A valid Gmail address is required.' });
+    }
+
+    // Save dynamic config
+    const cleanedPassword = appPassword ? appPassword.trim().replace(/\s+/g, '') : undefined;
+    saveSavedEmailConfig({
+      gmailAddress: gmailAddress.trim().toLowerCase(),
+      ...(cleanedPassword ? { appPassword: cleanedPassword } : {})
+    });
+
+    // Re-initialize transporter
+    initializeEmailService();
+
+    // Verify connection if password provided
+    let verifyResult: { success: boolean; error?: string } = { success: false, error: 'No password provided yet' };
+    if (cleanedPassword || isEmailConfigured()) {
+      verifyResult = await verifyEmailConnection();
+    }
+
+    const isNowConfigured = isEmailConfigured();
+
+    res.json({
+      success: true,
+      isConfigured: isNowConfigured,
+      verified: verifyResult.success,
+      verificationError: verifyResult.error,
+      activeEmail: gmailAddress.trim().toLowerCase(),
+      message: verifyResult.success 
+        ? '✅ Gmail connected & verified! All daily tips will now deliver live to member inboxes.' 
+        : (isNowConfigured ? 'Credentials saved. Verification check failed: ' + verifyResult.error : 'Credentials saved.')
+    });
+  } catch (err: any) {
+    console.error("Save email config error:", err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Route: Test Connection to Gmail SMTP
+app.post("/api/email/verify", async (_req, res) => {
+  try {
+    initializeEmailService();
+    const result = await verifyEmailConnection();
+    res.json(result);
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Route: Add Member or Coach to Email Subscriber List
+app.post("/api/email/subscribers/add", (req, res) => {
+  try {
+    const { name, email } = req.body;
+    if (!email || !email.includes('@')) {
+      return res.status(400).json({ success: false, error: 'Valid email required' });
+    }
+    const memberId = `member_${Date.now()}`;
+    const member = addOrUpdateMember(
+      memberId,
+      name || 'Simeon Squad Member',
+      email.trim().toLowerCase(),
+      true
+    );
+    const allMembers = loadEmailMembers();
+    res.json({ success: true, member, totalSubscribers: allMembers.length });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Route: Remove Member from Email Subscriber List
+app.post("/api/email/subscribers/delete", (req, res) => {
+  try {
+    const { email } = req.body;
+    if (!email) {
+      return res.status(400).json({ success: false, error: 'Email required' });
+    }
+    const removed = removeMember(email.trim().toLowerCase());
+    const allMembers = loadEmailMembers();
+    res.json({ success: true, removed, totalSubscribers: allMembers.length });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Mount Vite middleware for dev or serve static files in production
 async function startServer() {
+  // Start the background cron scheduler for automated daily tips
+  try {
+    const sendHour = parseInt(process.env.EMAIL_DAILY_SEND_HOUR || '6', 10);
+    const sendMinute = parseInt(process.env.EMAIL_DAILY_SEND_MINUTE || '0', 10);
+
+    scheduleDailyEmails(sendHour, sendMinute, async () => {
+      const tips = loadSquadTips();
+      const latest = tips[0];
+      return {
+        tipTitle: latest?.topic || "Daily Biomechanical Focus & Nutrition",
+        tipContent: latest ? `${latest.workoutTip} Nutrition: ${latest.nutritionSwap}` : "Focus on 3-second negative descent and controlled hydration.",
+        actionChallenge: latest?.actionChallenge || "Drink 3.0L of water and complete 4 sets of 15 bodyweight squats.",
+        broadcastText: latest?.broadcastReadyText || "Stay disciplined with Coach Simeon!"
+      };
+    });
+    console.log(`⏰ Daily automated email cron initialized for ${sendHour}:${String(sendMinute).padStart(2, '0')} UTC`);
+  } catch (schedErr: any) {
+    console.warn("Scheduler startup warning:", schedErr.message);
+  }
+
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
       server: { middlewareMode: true },

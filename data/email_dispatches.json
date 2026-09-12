@@ -1,0 +1,71 @@
+[
+  {
+    "id": "disp_manual_1789244643725",
+    "type": "daily_tip",
+    "subject": "⚡ [Simeon Squad Drop]: Ignite the Engine: Heat, Hydration & Explosive Saturday Power",
+    "recipientCount": 4,
+    "recipients": [
+      "amina.bello@gmail.com",
+      "chinedu.eze@gmail.com",
+      "aondoaversimeon2@gmail.com",
+      "aondoaversimeon.business@gmail.com"
+    ],
+    "successfulCount": 4,
+    "failedCount": 0,
+    "dispatchedAt": "2026-09-12T20:24:03.725Z",
+    "simulated": true
+  },
+  {
+    "id": "test_1789242067451",
+    "type": "test",
+    "subject": "⚡ [Test Ping]: Coach Simeon Email Automation System Live Check",
+    "recipientCount": 1,
+    "recipients": [
+      "aondoaversimeon2@gmail.com"
+    ],
+    "successfulCount": 1,
+    "failedCount": 0,
+    "dispatchedAt": "2026-09-12T19:41:07.451Z",
+    "simulated": true
+  },
+  {
+    "id": "disp_manual_1789241219783",
+    "type": "daily_tip",
+    "subject": "⚡ [Simeon Squad Drop]: Core Strength & Hydration",
+    "recipientCount": 2,
+    "recipients": [
+      "amina.bello@gmail.com",
+      "chinedu.eze@gmail.com"
+    ],
+    "successfulCount": 2,
+    "failedCount": 0,
+    "dispatchedAt": "2026-09-12T19:26:59.783Z",
+    "simulated": true
+  },
+  {
+    "id": "welcome_1789241210938_g5zb",
+    "type": "welcome",
+    "subject": "🇳🇬 [Simeon Fitness Pass]: Welcome to the Squad, Chinedu Eze! 🔥",
+    "recipientCount": 1,
+    "recipients": [
+      "chinedu.eze@gmail.com"
+    ],
+    "successfulCount": 1,
+    "failedCount": 0,
+    "dispatchedAt": "2026-09-12T19:26:50.938Z",
+    "simulated": true
+  },
+  {
+    "id": "test_1789241203119",
+    "type": "test",
+    "subject": "⚡ [Test Ping]: Coach Simeon Email Automation System Live Check",
+    "recipientCount": 1,
+    "recipients": [
+      "coach.simeon@gmail.com"
+    ],
+    "successfulCount": 1,
+    "failedCount": 0,
+    "dispatchedAt": "2026-09-12T19:26:43.119Z",
+    "simulated": true
+  }
+]

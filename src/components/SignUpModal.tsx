@@ -45,6 +45,11 @@ export function SignUpModal({
     customWorkoutFocus: string;
     dailyTipSchedule: string;
   } | null>(null);
+  const [welcomeEmailStatus, setWelcomeEmailStatus] = useState<{
+    success: boolean;
+    recipient?: string;
+    simulated?: boolean;
+  } | null>(null);
 
   useEffect(() => {
     if (currentProfile) {
@@ -61,6 +66,7 @@ export function SignUpModal({
       setIsEditing(true);
     }
     setAiWelcomeData(null);
+    setWelcomeEmailStatus(null);
   }, [currentProfile, isOpen]);
 
   if (!isOpen) return null;
@@ -103,6 +109,13 @@ export function SignUpModal({
           if (data.welcomeNotification.greeting) {
             bluetoothAudio.speakInEyewear(data.welcomeNotification.greeting);
           }
+        }
+        if (data.welcomeEmailResult) {
+          setWelcomeEmailStatus({
+            success: data.welcomeEmailResult.success,
+            recipient: data.welcomeEmailResult.recipient || profile.contact,
+            simulated: data.welcomeEmailResult.simulated
+          });
         }
       }
     } catch (err) {
@@ -220,6 +233,25 @@ export function SignUpModal({
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
               <span>Automated daily tips will be sent to your {contact.includes('@') ? 'email inbox' : 'WhatsApp number'}!</span>
             </div>
+
+            {welcomeEmailStatus && (
+              <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-start space-x-2 text-xs text-emerald-300">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-bold text-emerald-200">
+                    ✉️ Automated Welcome Email Dispatched!
+                  </div>
+                  <div className="text-[11px] text-emerald-300/90 mt-0.5">
+                    Delivered to <strong>{welcomeEmailStatus.recipient}</strong>. You are enrolled in the automated daily 06:00 fitness tips broadcast!
+                    {welcomeEmailStatus.simulated && (
+                      <span className="ml-1 text-[10px] text-amber-300 font-mono bg-amber-950/60 px-1.5 py-0.5 rounded">
+                        (Live Test / Preview Dispatch)
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
