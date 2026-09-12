@@ -92,53 +92,53 @@ export function DailyTipsView({
   };
 
   return (
-    <div className="space-y-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <div className="space-y-6 w-full mx-auto px-0.5 sm:px-2 py-2">
       {/* Vibrant Palette Top Grid: Hero Card + Better Life Habits & Challenge Card */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
         {/* Left: Signature Vibrant Terracotta/Orange Hero Tip Card (col-span-7) */}
         <section 
           id="featured-tip-hero"
-          className="lg:col-span-7 bg-gradient-to-br from-orange-400 via-orange-500 to-amber-500 rounded-[36px] sm:rounded-[40px] p-7 sm:p-9 text-white relative overflow-hidden shadow-2xl shadow-orange-500/20 flex flex-col justify-between"
+          className="lg:col-span-7 bg-gradient-to-br from-orange-400 via-orange-500 to-amber-500 rounded-[30px] sm:rounded-[36px] p-5 sm:p-8 text-white relative overflow-hidden shadow-xl shadow-orange-500/20 flex flex-col justify-between"
         >
           <div className="relative z-10">
-            <div className="bg-orange-600/30 self-start inline-flex items-center px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider mb-4 border border-white/20 backdrop-blur-xs">
+            <div className="bg-orange-600/30 self-start inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider mb-3 border border-white/20 backdrop-blur-xs">
               <Sparkles className="w-3.5 h-3.5 mr-1.5 text-amber-200" />
               Today's Naija Tip
             </div>
             
-            <h2 className="text-3xl sm:text-4xl font-bold leading-tight mb-4 tracking-tight">
+            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black leading-tight mb-3 tracking-tight">
               {tipOfTheDay.title}
             </h2>
 
-            <p className="text-base sm:text-lg opacity-95 leading-relaxed mb-6 max-w-xl font-normal">
+            <p className="text-sm sm:text-base opacity-95 leading-relaxed mb-4 max-w-xl font-normal">
               {tipOfTheDay.summary}
             </p>
 
             {/* Action Callout inside Hero */}
-            <div className="bg-orange-600/40 border border-white/25 rounded-2xl p-4 sm:p-5 mb-6 text-xs sm:text-sm text-white backdrop-blur-xs">
-              <span className="font-black text-amber-200 block mb-1 uppercase tracking-wider text-[11px]">Today's Practical Takeaway:</span>
+            <div className="bg-orange-600/40 border border-white/25 rounded-2xl p-3.5 sm:p-4 mb-5 text-xs sm:text-sm text-white backdrop-blur-xs">
+              <span className="font-black text-amber-200 block mb-1 uppercase tracking-wider text-[10px]">Today's Practical Takeaway:</span>
               <p className="font-medium text-white">{tipOfTheDay.actionItem}</p>
             </div>
           </div>
 
-          <div className="relative z-10 mt-auto pt-2 flex flex-wrap items-center gap-4">
+          <div className="relative z-10 mt-auto pt-1 flex flex-wrap items-center gap-2.5 sm:gap-3">
             <button
               id="hero-listen-btn"
               onClick={handleHeroListen}
-              className="bg-white text-orange-600 hover:bg-orange-50 px-7 py-3.5 rounded-2xl font-black text-xs sm:text-sm shadow-lg transform hover:scale-105 transition-all duration-150 active:scale-98"
+              className="bg-white text-orange-600 hover:bg-orange-50 px-5 py-2.5 rounded-2xl font-black text-xs sm:text-sm shadow-md transform active:scale-95 transition-all cursor-pointer"
             >
               {isReadingHero ? '⏹ Stop Listening' : '🔊 Listen Aloud'}
             </button>
             <button
               id="hero-favorite-btn"
               onClick={() => onToggleFavorite(tipOfTheDay.id)}
-              className="inline-flex items-center px-5 py-3.5 rounded-2xl bg-orange-600/40 hover:bg-orange-600/60 text-white font-bold text-xs sm:text-sm transition-all border border-white/25 shadow-sm"
+              className="inline-flex items-center px-4 py-2.5 rounded-2xl bg-orange-600/40 hover:bg-orange-600/60 text-white font-bold text-xs sm:text-sm transition-all border border-white/25 shadow-xs cursor-pointer"
             >
               <Bookmark className={`w-4 h-4 mr-1.5 ${favorites.includes(tipOfTheDay.id) ? 'fill-white text-white' : ''}`} />
-              {favorites.includes(tipOfTheDay.id) ? 'Saved to Bookmarks' : 'Bookmark Tip'}
+              {favorites.includes(tipOfTheDay.id) ? 'Saved' : 'Bookmark'}
             </button>
-            <span className="text-xs sm:text-sm font-semibold opacity-90 ml-auto hidden sm:inline">
-              🇳🇬 Naija Context • Health
+            <span className="text-[11px] font-semibold opacity-90 ml-auto hidden sm:inline">
+              🇳🇬 Naija Context
             </span>
           </div>
 

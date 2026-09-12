@@ -65,40 +65,16 @@ export function playCelebrationChime() {
   }
 }
 
-// Web Speech API for reading tips aloud
+import { speakWithNigerianVoice, stopNigerianSpeech } from './nigerianVoiceCoach';
+
+// Web Speech API for reading tips aloud with Nigerian male coach voice
 export function speakText(text: string, onEnd?: () => void): boolean {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-    return false;
-  }
-
-  try {
-    window.speechSynthesis.cancel(); // Stop any active speech
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = 0.95; // Clear, comfortable pacing
-    utterance.pitch = 1.0;
-
-    // Pick English voice if available
-    const voices = window.speechSynthesis.getVoices();
-    const preferredVoice = voices.find(v => v.lang.includes('en-NG') || v.lang.includes('en-GB') || v.lang.includes('en'));
-    if (preferredVoice) {
-      utterance.voice = preferredVoice;
-    }
-
-    if (onEnd) {
-      utterance.onend = onEnd;
-      utterance.onerror = onEnd;
-    }
-
-    window.speechSynthesis.speak(utterance);
-    return true;
-  } catch (e) {
-    console.warn('Speech synthesis failed', e);
-    return false;
-  }
+  return speakWithNigerianVoice(text, {
+    onEnd,
+    addNaijaInflection: true
+  });
 }
 
 export function stopSpeaking() {
-  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    window.speechSynthesis.cancel();
-  }
+  stopNigerianSpeech();
 }

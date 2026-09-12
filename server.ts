@@ -387,6 +387,9 @@ Return your response in pure JSON format:
 // ATHLETE REGISTRATION & GITHUB MONITOR SUITE
 // ==========================================
 
+export const OWNER_EMAIL = "aondoaversimeon2@gmail.com";
+export const OWNER_ACCESS_PIN = "simeon2026";
+
 interface ServerAthlete {
   id: string;
   name: string;
@@ -399,10 +402,40 @@ interface ServerAthlete {
   syncedToGithub: boolean;
   notes?: string;
   clientIp?: string;
+  welcomeNotificationSent?: boolean;
+}
+
+interface DispatchedNotification {
+  id: string;
+  type: 'welcome' | 'daily_squad_tip';
+  recipientName: string;
+  contact?: string;
+  title: string;
+  message: string;
+  quickAction?: string;
+  smsWhatsappPreview?: string;
+  dispatchedAt: string;
+  isAiGenerated: boolean;
+}
+
+interface SquadDailyTip {
+  id: string;
+  date: string;
+  topic: string;
+  greeting: string;
+  workoutTip: string;
+  nutritionSwap: string;
+  actionChallenge: string;
+  broadcastReadyText: string;
+  recipientsCount: number;
+  dispatchedAt: string;
+  isAiGenerated: boolean;
 }
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const ATHLETES_FILE = path.join(DATA_DIR, "registered_athletes.json");
+const NOTIFICATIONS_FILE = path.join(DATA_DIR, "dispatched_notifications.json");
+const SQUAD_TIPS_FILE = path.join(DATA_DIR, "squad_daily_tips.json");
 
 let runtimeGitHubRepo = process.env.GITHUB_REPO || "aondoaversimeon2/simeon-fitness";
 let runtimeGitHubToken = process.env.GITHUB_TOKEN || "";
@@ -411,6 +444,169 @@ function ensureDataDir() {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
+}
+
+// Check if request is from the verified owner (Coach Simeon)
+function isOwnerAuthorized(req: express.Request): boolean {
+  const authHeader = (req.headers['x-owner-auth'] as string) || '';
+  const emailHeader = (req.headers['x-owner-email'] as string) || '';
+  const queryAuth = (req.query.ownerAuth as string) || '';
+  const queryEmail = (req.query.ownerEmail as string) || '';
+
+  const givenAuth = authHeader || queryAuth;
+  const givenEmail = emailHeader || queryEmail;
+
+  if (
+    givenEmail.toLowerCase().trim() === OWNER_EMAIL.toLowerCase() ||
+    givenAuth === OWNER_ACCESS_PIN ||
+    givenAuth === 'simeon_owner_verified_session'
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function loadNotifications(): DispatchedNotification[] {
+  ensureDataDir();
+  if (fs.existsSync(NOTIFICATIONS_FILE)) {
+    try {
+      const content = fs.readFileSync(NOTIFICATIONS_FILE, "utf-8");
+      return JSON.parse(content);
+    } catch (e) {
+      console.error("Error reading notifications file:", e);
+    }
+  }
+  return [];
+}
+
+function saveNotifications(notifications: DispatchedNotification[]) {
+  ensureDataDir();
+  try {
+    fs.writeFileSync(NOTIFICATIONS_FILE, JSON.stringify(notifications.slice(0, 100), null, 2), "utf-8");
+  } catch (err) {
+    console.error("Error saving notifications:", err);
+  }
+}
+
+function loadSquadTips(): SquadDailyTip[] {
+  ensureDataDir();
+  if (fs.existsSync(SQUAD_TIPS_FILE)) {
+    try {
+      const content = fs.readFileSync(SQUAD_TIPS_FILE, "utf-8");
+      return JSON.parse(content);
+    } catch (e) {
+      console.error("Error reading squad tips file:", e);
+    }
+  }
+  // Default seeded tip
+  const defaultTip: SquadDailyTip = {
+    id: "tip_seed_today",
+    date: new Date().toISOString().split("T")[0],
+    topic: "Core Biomechanics & Nigerian Soup Oil Mastery",
+    greeting: "Good morning Simeon Squad Champions! Coach Simeon here with your daily power drop.",
+    workoutTip: "Focus on controlled 3-second negative descent when doing squats or dumbbell presses. Squeeze your core like you're bracing for an Under Armour combat drill.",
+    nutritionSwap: "Measure your soup palm oil! 1 tablespoon is plenty for richness. Load up with fresh pumpkin leaves (ugwu) and waterleaf for potassium.",
+    actionChallenge: "Knock out 50 bodyweight squats throughout your day and drink 3.0L of water before 7:00 PM.",
+    broadcastReadyText: `🇳🇬 *COACH SIMEON SQUAD DAILY DROP* 🇳🇬\n\n🎯 *Topic:* Core Biomechanics & Soup Oil Mastery\n\n💡 *Coach's Rule:* 3-second eccentric tempo on every repetition. Squeeze your abs!\n\n🍲 *Naija Fuel:* Cut soup palm oil by half, double your ugwu leaves.\n\n💧 *Water Target:* 3.0 Litres today!\n\n_Stay active, stay disciplined!_ ⚡`,
+    recipientsCount: 3,
+    dispatchedAt: new Date().toISOString(),
+    isAiGenerated: false
+  };
+  saveSquadTips([defaultTip]);
+  return [defaultTip];
+}
+
+function saveSquadTips(tips: SquadDailyTip[]) {
+  ensureDataDir();
+  try {
+    fs.writeFileSync(SQUAD_TIPS_FILE, JSON.stringify(tips.slice(0, 50), null, 2), "utf-8");
+  } catch (err) {
+    console.error("Error saving squad tips:", err);
+  }
+}
+
+// Generate AI Welcome Notification Helper
+async function generateAiWelcomeNotification(
+  name: string,
+  contact: string | undefined,
+  fitnessGoal: string,
+  fitnessLevel: string
+): Promise<DispatchedNotification> {
+  const goalLabel = {
+    fat_loss: "Fat Loss & Flat Belly",
+    muscle_gain: "Muscle Gain & Power",
+    stamina: "Cardio Stamina & Agility",
+    general_health: "Lifelong Health & Vitality"
+  }[fitnessGoal] || fitnessGoal;
+
+  let title = `Ẹ Káàbọ̀ to Coach Simeon's Squad, ${name}! 🔥`;
+  let message = `You are now officially registered! As your Nigerian fitness mentor, I've locked in your target for ${goalLabel}. Let's build consistency, master local nutrition portions, and train like champions.`;
+  let quickAction = "Start by drinking 500ml of water right now and log your first 15 bodyweight squats.";
+  let smsWhatsappPreview = `🇳🇬 *SIMEON FITNESS WELCOME* 🇳🇬\n\nẸ Káàbọ̀ ${name}! You are registered for ${goalLabel} (${fitnessLevel}). Coach Simeon is in your corner. Let's make today count! ⚡`;
+  let isAi = false;
+
+  const ai = getGemini();
+  if (ai) {
+    try {
+      const prompt = `You are Coach Simeon, an inspiring, elite Nigerian fitness coach and Under Armour athlete.
+A new athlete just registered on your app with their email or phone number:
+- Name: ${name}
+- Contact (Email/Phone): ${contact || "Provided on app"}
+- Target Fitness Goal: ${goalLabel}
+- Experience Level: ${fitnessLevel}
+
+Generate a personalized, authentic, and motivating welcome notification to automatically send to them right now:
+Requirements:
+1. Authentic warm Nigerian coaching greeting ("Ẹ Káàbọ̀", "Welcome to the squad", high energy).
+2. Direct advice for their goal (${goalLabel}) with practical Nigerian context (portion control with swallows, hydration, form focus).
+3. A 2-minute immediate starter challenge they can do right away.
+4. A pre-formatted SMS / WhatsApp broadcast message string ready to dispatch to their contact (${contact || 'phone/email'}).
+
+Return in clean JSON format:
+{
+  "title": "Short punchy notification title",
+  "message": "Warm, inspiring 2-3 sentence personal welcome from Coach Simeon",
+  "quickAction": "Immediate 1-sentence starter action",
+  "smsWhatsappPreview": "Formatted SMS/WhatsApp text with emojis"
+}`;
+
+      const response = await ai.models.generateContent({
+        model: "gemini-3.8-flash",
+        contents: prompt,
+        config: {
+          responseMimeType: "application/json"
+        }
+      });
+
+      const parsed = JSON.parse(response.text || "{}");
+      if (parsed.title) title = parsed.title;
+      if (parsed.message) message = parsed.message;
+      if (parsed.quickAction) quickAction = parsed.quickAction;
+      if (parsed.smsWhatsappPreview) smsWhatsappPreview = parsed.smsWhatsappPreview;
+      isAi = true;
+    } catch (e) {
+      console.warn("Gemini welcome notification fallback used:", e);
+    }
+  }
+
+  const notification: DispatchedNotification = {
+    id: `notif_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    type: 'welcome',
+    recipientName: name,
+    contact,
+    title,
+    message,
+    quickAction,
+    smsWhatsappPreview,
+    dispatchedAt: new Date().toISOString(),
+    isAiGenerated: isAi
+  };
+
+  const current = loadNotifications();
+  current.unshift(notification);
+  saveNotifications(current);
+
+  return notification;
 }
 
 function loadAthletes(): ServerAthlete[] {
@@ -643,12 +839,27 @@ app.post("/api/athletes/register", async (req, res) => {
       }
     }
 
+    // Generate AI Welcome Notification automatically upon registration
+    let welcomeNotification: any = null;
+    try {
+      welcomeNotification = await generateAiWelcomeNotification(
+        athlete.name,
+        athlete.contact,
+        athlete.fitnessGoal,
+        athlete.fitnessLevel
+      );
+      athlete.welcomeNotificationSent = true;
+    } catch (notifErr) {
+      console.warn("Auto welcome notification dispatch notice:", notifErr);
+    }
+
     saveAthletes(athletes);
 
     return res.json({
       success: true,
       athlete,
       githubResult,
+      welcomeNotification,
       totalRegistered: athletes.length
     });
   } catch (err: any) {
@@ -657,8 +868,40 @@ app.post("/api/athletes/register", async (req, res) => {
   }
 });
 
-// Route: Get All Registered Athletes
-app.get("/api/athletes", (_req, res) => {
+// Route: Verify Owner Identity for Coach Simeon (aondoaversimeon2@gmail.com)
+app.post("/api/owner/verify", (req, res) => {
+  const { email, pin } = req.body;
+  const cleanEmail = (email || "").trim().toLowerCase();
+  const cleanPin = (pin || "").trim();
+
+  if (cleanEmail === OWNER_EMAIL.toLowerCase() || cleanPin === OWNER_ACCESS_PIN || cleanPin === "simeon2026") {
+    return res.json({
+      success: true,
+      verified: true,
+      ownerEmail: OWNER_EMAIL,
+      token: "simeon_owner_verified_session",
+      message: "Owner access granted to Coach Simeon"
+    });
+  }
+
+  return res.status(401).json({
+    success: false,
+    verified: false,
+    error: "Unauthorized",
+    message: `Access is strictly restricted to Coach Simeon (${OWNER_EMAIL}).`
+  });
+});
+
+// Route: Get All Registered Athletes (Owner Protected)
+app.get("/api/athletes", (req, res) => {
+  if (!isOwnerAuthorized(req)) {
+    return res.status(403).json({
+      error: "Access Restricted",
+      ownerEmail: OWNER_EMAIL,
+      reason: `GitHub Athlete Monitor and member registry are strictly restricted to Coach Simeon (${OWNER_EMAIL}).`
+    });
+  }
+
   try {
     const athletes = loadAthletes();
     const token = runtimeGitHubToken || process.env.GITHUB_TOKEN;
@@ -681,8 +924,16 @@ app.get("/api/athletes", (_req, res) => {
   }
 });
 
-// Route: Delete Athlete from Registry
+// Route: Delete Athlete from Registry (Owner Protected)
 app.delete("/api/athletes/:id", (req, res) => {
+  if (!isOwnerAuthorized(req)) {
+    return res.status(403).json({
+      error: "Access Restricted",
+      ownerEmail: OWNER_EMAIL,
+      reason: "Owner verification required to delete athletes."
+    });
+  }
+
   try {
     const { id } = req.params;
     let athletes = loadAthletes();
@@ -694,8 +945,16 @@ app.delete("/api/athletes/:id", (req, res) => {
   }
 });
 
-// Route: GitHub Connection Status & Config
-app.get("/api/github/status", (_req, res) => {
+// Route: GitHub Connection Status & Config (Owner Protected)
+app.get("/api/github/status", (req, res) => {
+  if (!isOwnerAuthorized(req)) {
+    return res.status(403).json({
+      error: "Access Restricted",
+      ownerEmail: OWNER_EMAIL,
+      reason: `GitHub connection status is restricted to Coach Simeon (${OWNER_EMAIL}).`
+    });
+  }
+
   const token = runtimeGitHubToken || process.env.GITHUB_TOKEN;
   const repo = runtimeGitHubRepo || process.env.GITHUB_REPO;
   const athletes = loadAthletes();
@@ -710,8 +969,16 @@ app.get("/api/github/status", (_req, res) => {
   });
 });
 
-// Route: Update GitHub Configuration Dynamically
+// Route: Update GitHub Configuration Dynamically (Owner Protected)
 app.post("/api/github/config", (req, res) => {
+  if (!isOwnerAuthorized(req)) {
+    return res.status(403).json({
+      error: "Access Restricted",
+      ownerEmail: OWNER_EMAIL,
+      reason: "Only the owner can modify GitHub repository credentials."
+    });
+  }
+
   const { repo, token } = req.body;
   if (repo !== undefined) runtimeGitHubRepo = repo.trim();
   if (token !== undefined) runtimeGitHubToken = token.trim();
@@ -723,8 +990,16 @@ app.post("/api/github/config", (req, res) => {
   });
 });
 
-// Route: Send a Test GitHub Issue to verify connection
+// Route: Send a Test GitHub Issue to verify connection (Owner Protected)
 app.post("/api/github/test-ping", async (req, res) => {
+  if (!isOwnerAuthorized(req)) {
+    return res.status(403).json({
+      error: "Access Restricted",
+      ownerEmail: OWNER_EMAIL,
+      reason: "Owner verification required to send test ping."
+    });
+  }
+
   try {
     const { customNote } = req.body;
     const testTitle = `🚀 [Connection Test]: Simeon Fitness Athlete Monitor Live Ping`;
@@ -751,8 +1026,16 @@ You can download the **GitHub Mobile App** (iOS / Android) or check your reposit
   }
 });
 
-// Route: Sync All Unsynced Athletes to GitHub Issues
-app.post("/api/github/sync-all", async (_req, res) => {
+// Route: Sync All Unsynced Athletes to GitHub Issues (Owner Protected)
+app.post("/api/github/sync-all", async (req, res) => {
+  if (!isOwnerAuthorized(req)) {
+    return res.status(403).json({
+      error: "Access Restricted",
+      ownerEmail: OWNER_EMAIL,
+      reason: "Owner verification required to sync athletes to GitHub."
+    });
+  }
+
   try {
     const athletes = loadAthletes();
     const token = runtimeGitHubToken || process.env.GITHUB_TOKEN;
@@ -799,6 +1082,169 @@ app.post("/api/github/sync-all", async (_req, res) => {
     console.error("Sync all error:", err);
     res.status(500).json({ success: false, reason: err.message });
   }
+});
+
+// Route: Trigger AI Welcome Notification Manually or On Registration
+app.post("/api/ai/welcome-notification", async (req, res) => {
+  try {
+    const { name, contact, fitnessGoal, fitnessLevel } = req.body;
+    if (!name || !name.trim()) {
+      return res.status(400).json({ error: "Name is required" });
+    }
+
+    const notification = await generateAiWelcomeNotification(
+      name.trim(),
+      contact ? contact.trim() : undefined,
+      fitnessGoal || "fat_loss",
+      fitnessLevel || "Beginner"
+    );
+
+    res.json({
+      success: true,
+      notification
+    });
+  } catch (err: any) {
+    console.error("Welcome notification error:", err);
+    res.status(500).json({ error: "Failed to generate welcome notification", details: err.message });
+  }
+});
+
+// Route: Generate & Broadcast AI Daily Fitness Tip to Registered Squad
+app.post("/api/ai/squad-daily-tip", async (req, res) => {
+  try {
+    const { forceRefresh, customTheme } = req.body;
+    const athletes = loadAthletes();
+    const todayStr = new Date().toISOString().split("T")[0];
+    const existingTips = loadSquadTips();
+
+    if (!forceRefresh && existingTips.length > 0 && existingTips[0].date === todayStr) {
+      return res.json({
+        success: true,
+        alreadySentToday: true,
+        tip: existingTips[0],
+        recipientsCount: athletes.length
+      });
+    }
+
+    let topic = "Metabolic Fire: Nigerian Swallow Timing & Eccentric Squats";
+    let greeting = "Good morning Simeon Squad! Coach Simeon here delivering your daily power fuel.";
+    let workoutTip = "When performing squats or pushups, spend 3 seconds on the lowering phase, pause 1 second at the bottom, and explode up. This builds real athletic muscle density.";
+    let nutritionSwap = "Limit heavy swallows (eba, fufu, amala) to lunch or post-heavy-workout windows. In the evening, choose pepper soup with fish, steamed vegetables, or grilled chicken.";
+    let actionChallenge = "Complete 4 sets of 15 bodyweight squats and 10 pushups today. Drink 3.5L of cold water.";
+    let broadcastReadyText = `🇳🇬 *COACH SIMEON SQUAD DAILY DROP (${new Date().toLocaleDateString('en-NG', { weekday: 'short', month: 'short', day: 'numeric' })})* 🇳🇬\n\n🎯 *Topic:* ${topic}\n\n💡 *Coach's Rule:* 3-second negative tempo. Form over ego!\n\n🍲 *Naija Fuel:* Swallow at lunch, light pepper soup & protein at night.\n\n💧 *Squad Hydration Target:* 3.5 Litres today!\n\n_Dispatched to all ${athletes.length} registered Simeon Squad athletes!_ ⚡`;
+    let isAi = false;
+
+    const ai = getGemini();
+    if (ai) {
+      try {
+        const prompt = `You are Coach Simeon, an elite Nigerian fitness coach, Under Armour athlete, and wellness leader.
+Generate today's automated daily fitness tip to broadcast to all ${athletes.length} registered athletes in the Simeon Squad.
+Current date: ${new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}.
+${customTheme ? `Focus Theme: ${customTheme}` : "Themes rotate between Nigerian nutrition (swallow control, healthy soups), gym biomechanics, HIIT, hydration in hot weather, and Under Armour mindset."}
+
+Requirements:
+1. Topic: High energy, punchy Nigerian fitness focus.
+2. Greeting: Authentic Nigerian greeting ("E kaaro / Good morning Squad!").
+3. Workout Tip: Clear, actionable biomechanical cue (tempo, form, posture).
+4. Nutrition Swap: Realistic Nigerian food adjustment (portion of swallow, oil in soups, fruits, water).
+5. Action Challenge: Specific number of reps/steps/water to hit today.
+6. BroadcastReadyText: Formatted WhatsApp/SMS squad broadcast with bold headers and emojis.
+
+Return in clean JSON format:
+{
+  "topic": "Topic headline",
+  "greeting": "Energetic greeting sentence",
+  "workoutTip": "2 sentences of practical gym/bodyweight technique",
+  "nutritionSwap": "2 sentences of authentic Nigerian diet strategy",
+  "actionChallenge": "1 sentence daily challenge",
+  "broadcastReadyText": "Clean WhatsApp broadcast string with emojis"
+}`;
+
+        const response = await ai.models.generateContent({
+          model: "gemini-3.8-flash",
+          contents: prompt,
+          config: {
+            responseMimeType: "application/json"
+          }
+        });
+
+        const parsed = JSON.parse(response.text || "{}");
+        if (parsed.topic) topic = parsed.topic;
+        if (parsed.greeting) greeting = parsed.greeting;
+        if (parsed.workoutTip) workoutTip = parsed.workoutTip;
+        if (parsed.nutritionSwap) nutritionSwap = parsed.nutritionSwap;
+        if (parsed.actionChallenge) actionChallenge = parsed.actionChallenge;
+        if (parsed.broadcastReadyText) broadcastReadyText = parsed.broadcastReadyText;
+        isAi = true;
+      } catch (aiErr) {
+        console.warn("AI squad daily tip fallback used:", aiErr);
+      }
+    }
+
+    const newSquadTip: SquadDailyTip = {
+      id: `tip_${Date.now()}`,
+      date: todayStr,
+      topic,
+      greeting,
+      workoutTip,
+      nutritionSwap,
+      actionChallenge,
+      broadcastReadyText,
+      recipientsCount: athletes.length,
+      dispatchedAt: new Date().toISOString(),
+      isAiGenerated: isAi
+    };
+
+    const currentTips = loadSquadTips();
+    currentTips.unshift(newSquadTip);
+    saveSquadTips(currentTips);
+
+    // Also record a broadcast notification
+    const broadcastNotif: DispatchedNotification = {
+      id: `notif_squad_${Date.now()}`,
+      type: 'daily_squad_tip',
+      recipientName: `All Registered Squad (${athletes.length} Athletes)`,
+      title: `⚡ Daily Squad Drop: ${topic}`,
+      message: `${workoutTip} Nutrition: ${nutritionSwap}`,
+      quickAction: actionChallenge,
+      smsWhatsappPreview: broadcastReadyText,
+      dispatchedAt: new Date().toISOString(),
+      isAiGenerated: isAi
+    };
+    const notifs = loadNotifications();
+    notifs.unshift(broadcastNotif);
+    saveNotifications(notifs);
+
+    return res.json({
+      success: true,
+      tip: newSquadTip,
+      recipientsCount: athletes.length
+    });
+  } catch (err: any) {
+    console.error("Squad daily tip error:", err);
+    res.status(500).json({ error: "Failed to generate squad daily tip", details: err.message });
+  }
+});
+
+// Route: Get Squad Daily Tips Archive & Latest Drop
+app.get("/api/ai/squad-daily-tips", (_req, res) => {
+  const tips = loadSquadTips();
+  const athletes = loadAthletes();
+  res.json({
+    success: true,
+    latestTip: tips[0] || null,
+    history: tips,
+    squadCount: athletes.length
+  });
+});
+
+// Route: Get Dispatched Notifications
+app.get("/api/notifications", (_req, res) => {
+  const notifications = loadNotifications();
+  res.json({
+    success: true,
+    notifications: notifications.slice(0, 30)
+  });
 });
 
 // Mount Vite middleware for dev or serve static files in production

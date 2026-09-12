@@ -4,7 +4,7 @@
  */
 
 import { useState, useEffect } from 'react';
-import { Header, TabId } from './components/Header';
+import { TabId } from './components/Header';
 import { DailyTipsView } from './components/DailyTipsView';
 import { WorkoutRunner } from './components/WorkoutRunner';
 import { EquipmentGuideView } from './components/EquipmentGuideView';
@@ -16,6 +16,9 @@ import { MachineTrackerView } from './components/MachineTrackerView';
 import { BluetoothEyewearController } from './components/BluetoothEyewearController';
 import { UnderArmourStoreView } from './components/UnderArmourStoreView';
 import { GitHubAthleteMonitor } from './components/GitHubAthleteMonitor';
+import { MobileDeviceFrame } from './components/MobileDeviceFrame';
+import { MobileAppHeader } from './components/MobileAppHeader';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import { ShareModal } from './components/ShareModal';
 import { SignUpModal } from './components/SignUpModal';
 import { SocialContactBar } from './components/SocialContactBar';
@@ -33,7 +36,7 @@ import {
   clearMemberProfile,
   loadSubscriptionMembership
 } from './utils/storage';
-import { Heart, Sparkles, Share2, UserCheck, Dumbbell, Crown, Glasses, Camera, ShoppingBag, Flame, BellRing } from 'lucide-react';
+import { Heart, Sparkles, Share2, Dumbbell, Crown, Glasses, Camera, ShoppingBag, Flame, BellRing } from 'lucide-react';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('tips');
@@ -122,94 +125,117 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-gradient-to-b from-orange-50/80 via-amber-50/40 to-orange-100/40 font-sans text-slate-900">
+    <MobileDeviceFrame activeTabTitle={activeTab}>
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-xs sm:text-sm font-semibold shadow-2xl flex items-center space-x-2 animate-fade-in border border-orange-500/40">
-          <Sparkles className="w-4 h-4 text-orange-400" />
-          <span>{toastMessage}</span>
+        <div className="fixed top-14 left-4 right-4 z-50 px-4 py-2.5 rounded-2xl bg-slate-900/95 text-white text-xs font-semibold shadow-2xl flex items-center space-x-2 animate-fade-in border border-orange-500/40 backdrop-blur-md">
+          <Sparkles className="w-4 h-4 text-orange-400 shrink-0" />
+          <span className="truncate">{toastMessage}</span>
         </div>
       )}
 
-      {/* Main App Navigation Header */}
-      <Header
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
+      {/* Native Smartphone App Header */}
+      <MobileAppHeader
+        memberProfile={memberProfile}
         streakCount={streakCount}
+        hasActiveSubscription={hasActiveSubscription}
         onOpenShare={() => setIsShareModalOpen(true)}
         onOpenSignUp={() => setIsSignUpModalOpen(true)}
-        memberProfile={memberProfile}
-        hasActiveSubscription={hasActiveSubscription}
+        setActiveTab={setActiveTab}
       />
 
-      {/* Main Page Greeting: Updated to "Wassup Squad" with Orange Athletic Theme */}
-      <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-6 pb-2">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center space-x-2 flex-wrap">
-              <p className="text-orange-600 font-black uppercase tracking-wider text-xs sm:text-sm flex items-center">
-                <Flame className="w-4 h-4 mr-1 fill-orange-500 text-orange-600" />
-                {memberProfile ? `Wassup Squad, ${memberProfile.name}! • Simeon Fitness Pro` : 'Wassup Squad! • Simeon Fitness Nigeria'}
-              </p>
+      {/* Main Page Greeting & Quick Action Carousel */}
+      <div className="px-3.5 sm:px-4 pt-3 pb-1">
+        <div className="flex items-center justify-between gap-2">
+          <div className="space-y-0.5">
+            <div className="flex items-center space-x-1.5 flex-wrap">
+              <span className="text-orange-600 font-black uppercase tracking-wider text-[11px] flex items-center">
+                <Flame className="w-3.5 h-3.5 mr-0.5 fill-orange-500 text-orange-600" />
+                {memberProfile ? `Wassup Squad, ${memberProfile.name}!` : 'Wassup Squad!'}
+              </span>
               {memberProfile && (
-                <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-900 border border-orange-300">
+                <span className="text-[9px] font-black uppercase px-2 py-0.2 rounded-full bg-orange-100 text-orange-900 border border-orange-300">
                   {memberProfile.fitnessLevel}
                 </span>
               )}
             </div>
-            <h2 className="text-3xl sm:text-4xl md:text-5xl font-black text-slate-900 leading-tight">
+            <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight leading-tight">
               Your Daily <span className="text-orange-500">Glow-Up & Power</span>
             </h2>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3 flex-wrap">
-            {/* Quick Access to Machine Tracker & Eyewear */}
-            <button
-              onClick={() => setActiveTab('machines')}
-              className="flex items-center space-x-1.5 px-3 py-2.5 rounded-2xl bg-orange-500 hover:bg-orange-600 text-white font-black text-xs uppercase tracking-wider transition-all shadow-md shadow-orange-500/25 active:scale-95 cursor-pointer"
-              title="Open AI Gym Machine Tracker"
-            >
-              <Camera className="w-3.5 h-3.5" />
-              <span>Scan Machine</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('audio_glasses')}
-              className="flex items-center space-x-1.5 px-3 py-2.5 rounded-2xl bg-slate-900 hover:bg-black text-orange-300 font-black text-xs uppercase tracking-wider transition-all shadow-md active:scale-95 cursor-pointer border border-orange-400/30"
-              title="Connect Smart Glasses & Workout Music"
-            >
-              <Glasses className="w-3.5 h-3.5 text-orange-400" />
-              <span>Eyewear Audio</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('github_monitor')}
-              className="flex items-center space-x-1.5 px-3 py-2.5 rounded-2xl bg-orange-600 hover:bg-orange-700 text-white font-black text-xs uppercase tracking-wider transition-all shadow-md active:scale-95 cursor-pointer border border-orange-500"
-              title="Monitor Athlete Registrations & GitHub Issues"
-            >
-              <BellRing className="w-3.5 h-3.5 text-amber-200 animate-pulse" />
-              <span>GitHub Monitor</span>
-            </button>
-
-            <div className="bg-white p-2.5 sm:p-3.5 rounded-2xl shadow-sm border border-orange-200 flex flex-col items-center min-w-[95px] sm:min-w-[110px]">
-              <span className="text-lg sm:text-xl font-black text-orange-600">
+          {/* Quick Stats Pills */}
+          <div className="flex items-center space-x-1.5 shrink-0">
+            <div className="bg-white px-2.5 py-1.5 rounded-xl shadow-xs border border-orange-200 flex flex-col items-center">
+              <span className="text-xs font-black text-orange-600 leading-none">
                 {todayLog.waterGlasses * 250 >= 1000 ? `${(todayLog.waterGlasses * 0.25).toFixed(1)}L` : `${todayLog.waterGlasses * 250}ml`}
               </span>
-              <span className="text-[9px] uppercase font-bold text-slate-400">Water Drank</span>
+              <span className="text-[8px] uppercase font-bold text-slate-400 leading-none mt-0.5">Water</span>
             </div>
 
-            <div className="bg-gradient-to-r from-orange-500 to-amber-500 p-2.5 sm:p-3.5 rounded-2xl shadow-md flex flex-col items-center min-w-[95px] sm:min-w-[110px] text-white">
-              <span className="text-lg sm:text-xl font-black">
+            <div className="bg-gradient-to-r from-orange-500 to-amber-500 px-2.5 py-1.5 rounded-xl shadow-xs flex flex-col items-center text-white">
+              <span className="text-xs font-black leading-none">
                 {todayLog.workoutCompleted ? '100%' : todayLog.completedChallengeToday ? '75%' : todayLog.waterGlasses >= 4 ? '50%' : '25%'}
               </span>
-              <span className="text-[9px] uppercase font-bold opacity-90">Goal Met</span>
+              <span className="text-[8px] uppercase font-bold opacity-90 leading-none mt-0.5">Goal</span>
             </div>
           </div>
+        </div>
+
+        {/* Quick App Shortcut Chips */}
+        <div className="flex items-center space-x-1.5 overflow-x-auto scrollbar-none py-2.5">
+          <button
+            onClick={() => setActiveTab('machines')}
+            className={`flex items-center space-x-1 px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all shrink-0 cursor-pointer shadow-xs active:scale-95 ${
+              activeTab === 'machines'
+                ? 'bg-orange-500 text-white shadow-orange-500/25'
+                : 'bg-white hover:bg-orange-50 text-slate-800 border border-orange-200'
+            }`}
+          >
+            <Camera className="w-3.5 h-3.5 text-orange-500" />
+            <span>Scan Machine</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('audio_glasses')}
+            className={`flex items-center space-x-1 px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all shrink-0 cursor-pointer shadow-xs active:scale-95 ${
+              activeTab === 'audio_glasses'
+                ? 'bg-slate-900 text-orange-300'
+                : 'bg-white hover:bg-orange-50 text-slate-800 border border-orange-200'
+            }`}
+          >
+            <Glasses className="w-3.5 h-3.5 text-orange-400" />
+            <span>Eyewear Audio</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('under_armour')}
+            className={`flex items-center space-x-1 px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all shrink-0 cursor-pointer shadow-xs active:scale-95 ${
+              activeTab === 'under_armour'
+                ? 'bg-orange-600 text-white'
+                : 'bg-white hover:bg-orange-50 text-slate-800 border border-orange-200'
+            }`}
+          >
+            <ShoppingBag className="w-3.5 h-3.5 text-orange-600" />
+            <span>UA Store</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('github_monitor')}
+            className={`flex items-center space-x-1 px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all shrink-0 cursor-pointer shadow-xs active:scale-95 ${
+              activeTab === 'github_monitor'
+                ? 'bg-slate-900 text-amber-300'
+                : 'bg-white hover:bg-orange-50 text-slate-800 border border-orange-200'
+            }`}
+          >
+            <BellRing className="w-3.5 h-3.5 text-orange-500 animate-pulse" />
+            <span>GitHub Monitor</span>
+          </button>
         </div>
       </div>
 
       {/* Active Tab View */}
-      <main className="flex-1 pb-16">
+      <main className="flex-1 px-3.5 sm:px-4 py-2 pb-24">
         {activeTab === 'tips' && (
           <DailyTipsView
             favorites={favorites}
@@ -220,36 +246,29 @@ export default function App() {
         )}
 
         {activeTab === 'github_monitor' && (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-            <GitHubAthleteMonitor
-              onToast={showToast}
-            />
-          </div>
+          <GitHubAthleteMonitor
+            onToast={showToast}
+            currentProfile={memberProfile}
+          />
         )}
 
         {activeTab === 'machines' && (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-            <MachineTrackerView
-              onToast={showToast}
-              onWorkoutLogged={handleWorkoutComplete}
-            />
-          </div>
+          <MachineTrackerView
+            onToast={showToast}
+            onWorkoutLogged={handleWorkoutComplete}
+          />
         )}
 
         {activeTab === 'audio_glasses' && (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-            <BluetoothEyewearController
-              onToast={showToast}
-            />
-          </div>
+          <BluetoothEyewearController
+            onToast={showToast}
+          />
         )}
 
         {activeTab === 'under_armour' && (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-            <UnderArmourStoreView
-              onToast={showToast}
-            />
-          </div>
+          <UnderArmourStoreView
+            onToast={showToast}
+          />
         )}
 
         {activeTab === 'workouts' && (
@@ -267,14 +286,12 @@ export default function App() {
         )}
 
         {activeTab === 'premium' && (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-            <PremiumMembershipView
-              memberProfile={memberProfile}
-              onToast={showToast}
-              onNavigateToWorkout={() => setActiveTab('workouts')}
-              onSubscriptionChange={(sub) => setHasActiveSubscription(Boolean(sub?.isActive))}
-            />
-          </div>
+          <PremiumMembershipView
+            memberProfile={memberProfile}
+            onToast={showToast}
+            onNavigateToWorkout={() => setActiveTab('workouts')}
+            onSubscriptionChange={(sub) => setHasActiveSubscription(Boolean(sub?.isActive))}
+          />
         )}
 
         {activeTab === 'tracker' && (
@@ -290,12 +307,30 @@ export default function App() {
         {activeTab === 'calculator' && (
           <HealthCalculator />
         )}
+
+        {/* Social Media & Direct Contact Bar */}
+        <div className="pt-6 pb-2">
+          <SocialContactBar onToast={showToast} />
+        </div>
+
+        {/* Mobile Brand Footer */}
+        <div className="pt-4 pb-8 text-center border-t border-orange-200/60 mt-4 space-y-1">
+          <p className="text-[11px] font-black uppercase tracking-wider text-slate-600">
+            SIMEON FITNESS NIGERIA • FITNESS MODEL
+          </p>
+          <p className="text-[10px] text-slate-600 flex items-center justify-center">
+            Made with <Heart className="w-3 h-3 text-orange-500 fill-orange-500 inline mx-1" /> for Simeon Squad Vitality
+          </p>
+        </div>
       </main>
 
-      {/* Social Media & Direct Contact Bar */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-4">
-        <SocialContactBar onToast={showToast} />
-      </div>
+      {/* Native Mobile Bottom Navigation Bar */}
+      <MobileBottomNav
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        streakCount={streakCount}
+        hasActiveSubscription={hasActiveSubscription}
+      />
 
       {/* Share Modal */}
       <ShareModal
@@ -312,39 +347,6 @@ export default function App() {
         onSaveProfile={handleSaveProfile}
         onClearProfile={handleClearProfile}
       />
-
-      {/* Footer with Orange Athletic Brand Details */}
-      <footer className="mt-auto border-t border-orange-200 bg-white py-6">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center space-x-2 text-xs font-bold text-slate-400 uppercase tracking-tight">
-            <span>&copy; {new Date().getFullYear()} SIMEON FITNESS NIGERIA</span>
-            <span>•</span>
-            <span className="text-orange-600">FITNESS MODEL BRAND</span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setIsShareModalOpen(true)}
-              className="flex items-center space-x-1 font-bold text-xs text-orange-800 bg-orange-50 hover:bg-orange-100 px-3 py-1.5 rounded-xl border border-orange-200 transition-colors cursor-pointer"
-            >
-              <Share2 className="w-3.5 h-3.5 mr-1 text-orange-600" />
-              <span>Share with Squad</span>
-            </button>
-
-            <div className="flex items-center space-x-1 font-medium text-xs text-slate-500">
-              <span>Made for Simeon Squad Vitality</span>
-              <Heart className="w-3.5 h-3.5 text-orange-500 fill-orange-500 inline ml-1" />
-            </div>
-
-            <div className="flex gap-2">
-              <div className="w-2.5 h-2.5 rounded-full bg-orange-500"></div>
-              <div className="w-2.5 h-2.5 rounded-full bg-amber-400"></div>
-              <div className="w-2.5 h-2.5 rounded-full bg-orange-200"></div>
-            </div>
-          </div>
-        </div>
-      </footer>
-    </div>
+    </MobileDeviceFrame>
   );
 }
-

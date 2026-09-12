@@ -32,6 +32,7 @@ import {
   AIVipTip,
   MemberProfile 
 } from '../types';
+import { speakWithNigerianVoice, stopNigerianSpeech } from '../utils/nigerianVoiceCoach';
 import { 
   loadSubscriptionMembership, 
   saveSubscriptionMembership, 
@@ -332,25 +333,24 @@ export function PremiumMembershipView({
     }
   };
 
-  // Speech / Read-Aloud Coach Tip
+  // Speech / Read-Aloud Coach Tip using Coach Simeon's Nigerian Male Voice
   const toggleSpeakTip = (text: string) => {
-    if (!('speechSynthesis' in window)) {
-      onToast('Speech synthesis not supported in this browser.');
-      return;
-    }
     if (isSpeaking) {
-      window.speechSynthesis.cancel();
+      stopNigerianSpeech();
       setIsSpeaking(false);
       return;
     }
 
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = 0.95;
-    utterance.pitch = 1.0;
-    utterance.onend = () => setIsSpeaking(false);
-    utterance.onerror = () => setIsSpeaking(false);
-    window.speechSynthesis.speak(utterance);
-    setIsSpeaking(true);
+    const success = speakWithNigerianVoice(text, {
+      onEnd: () => setIsSpeaking(false),
+      addNaijaInflection: true
+    });
+
+    if (success) {
+      setIsSpeaking(true);
+    } else {
+      onToast('Speech synthesis not supported in this browser.');
+    }
   };
 
   // Copy Broadcast Text to WhatsApp

@@ -1,4 +1,5 @@
 import { BluetoothEyewearState, WorkoutMusicTrack } from '../types';
+import { speakWithNigerianVoice } from './nigerianVoiceCoach';
 
 export const WORKOUT_TRACKS: WorkoutMusicTrack[] = [
   {
@@ -392,27 +393,21 @@ class BluetoothAudioEngine {
     }
   }
 
-  // Voice Prompts inside Eyewear
+  // Voice Prompts inside Eyewear with Coach Simeon's Nigerian Male Voice
   public speakInEyewear(phrase: string) {
-    if (!this.state.simulatedVoiceCoach || !('speechSynthesis' in window)) return;
-    try {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(phrase);
-      utterance.rate = 1.05;
-      utterance.pitch = 1.0;
-      utterance.volume = Math.min(1, (this.state.volume / 100) * 1.2);
-      window.speechSynthesis.speak(utterance);
-    } catch {
-      // ignore
-    }
+    if (!this.state.simulatedVoiceCoach) return;
+    speakWithNigerianVoice(phrase, {
+      volumeMultiplier: (this.state.volume / 100) * 1.2,
+      addNaijaInflection: false
+    });
   }
 
   public calloutReps(repCount: number) {
     const cues = [
-      `Rep ${repCount}! Keep the core tight and squeeze!`,
-      `${repCount} reps in the tank! Finish strong Simeon Squad!`,
-      `Great depth on rep ${repCount}! 2 more to muscular pump!`,
-      `${repCount} reps completed. Lock out and breathe!`
+      `Rep ${repCount}! Oya, squeeze that muscle well well!`,
+      `${repCount} reps locked in! No dulling, finish strong Simeon Squad!`,
+      `Chai! Great depth on rep ${repCount}! Push through, feel the Naija power!`,
+      `${repCount} reps completed! Solid form, lock out and breathe!`
     ];
     const pick = cues[repCount % cues.length];
     this.speakInEyewear(pick);
