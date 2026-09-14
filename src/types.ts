@@ -236,23 +236,35 @@ export interface WorkoutMusicTrack {
   };
 }
 
-// Under Armour Pro Fitness Gear & Shoes
-export type UnderArmourCategory = 
+// Simeon Fitness Pro Brand Gear & Shoes (Custom Brand by Coach Simeon)
+export type SimeonBrandCategory = 
   | 'all'
+  | 'womens_activewear'
+  | 'mens_activewear'
+  | 'footwear_sneakers'
+  | 'iron_club_pump'
+  | 'accessories_gear'
   | 'compression_tops'
   | 'shorts_pants'
   | 'shoes_footwear'
   | 'hoodies_outerwear'
-  | 'gym_accessories';
+  | 'sports_bras_leggings'
+  | 'gym_accessories'
+  | string;
 
-export interface UnderArmourProduct {
+export interface SimeonBrandProduct {
   id: string;
   name: string;
-  category: UnderArmourCategory;
+  brand?: string;
+  brandSubline?: string;
+  category: SimeonBrandCategory;
   categoryLabel: string;
   priceNaira: number;
   originalPriceNaira?: number;
   gender: "Men's Athletic" | "Women's Athletic" | "Unisex Athlete";
+  modelAmbassador?: string;
+  modelPosture?: string;
+  brandLogoPlacement?: string;
   colorways: {
     name: string;
     hex: string;
@@ -269,12 +281,18 @@ export interface UnderArmourProduct {
   inStock: boolean;
 }
 
-export interface UnderArmourOrderItem {
-  product: UnderArmourProduct;
+export interface SimeonOrderItem {
+  product: SimeonBrandProduct;
   selectedColor: string;
   selectedSize: string;
   quantity: number;
 }
+
+// Backward compatibility aliases
+export type UnderArmourCategory = SimeonBrandCategory;
+export type UnderArmourProduct = SimeonBrandProduct;
+export type UnderArmourOrderItem = SimeonOrderItem;
+
 
 // GitHub Athlete Monitor & Registration
 export interface AthleteRegistration {

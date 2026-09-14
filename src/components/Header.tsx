@@ -55,7 +55,7 @@ export function Header({
     { id: 'github_monitor', label: 'GitHub Monitor', icon: Zap, isSpecial: true, badge: 'Live Alerts' },
     { id: 'machines', label: 'Machine Tracker', icon: Camera, badge: 'AI Live' },
     { id: 'audio_glasses', label: 'Smart Glasses Audio', icon: Glasses, badge: 'Live Hype' },
-    { id: 'under_armour', label: 'Under Armour Pro Store', icon: ShoppingBag, isSpecial: true },
+    { id: 'under_armour', label: 'Simeon Brand Gear', icon: ShoppingBag, isSpecial: true, badge: '60+ Outfits' },
     { id: 'workouts', label: 'Workouts', icon: Dumbbell },
     { id: 'equipment', label: 'Equipment Guide', icon: Layers },
     { id: 'premium', label: 'Premium Membership', icon: Crown, isVip: true },
@@ -88,7 +88,7 @@ export function Header({
                 </span>
               </div>
               <p className="text-xs text-orange-900/70 font-semibold hidden sm:block mt-1">
-                AI machine detection, Bluetooth smart eyewear, Under Armour & wellness
+                AI machine detection, smart eyewear, Simeon Brand apparel, Nike & Jordan shoes
               </p>
             </div>
           </div>

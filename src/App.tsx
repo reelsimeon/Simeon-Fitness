@@ -14,7 +14,7 @@ import { NigerianFoodGuide } from './components/NigerianFoodGuide';
 import { HealthCalculator } from './components/HealthCalculator';
 import { MachineTrackerView } from './components/MachineTrackerView';
 import { BluetoothEyewearController } from './components/BluetoothEyewearController';
-import { UnderArmourStoreView } from './components/UnderArmourStoreView';
+import { SimeonFitnessStoreView } from './components/SimeonFitnessStoreView';
 import { GitHubAthleteMonitor } from './components/GitHubAthleteMonitor';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MobileDeviceFrame } from './components/MobileDeviceFrame';
@@ -269,7 +269,7 @@ export default function App() {
         )}
 
         {activeTab === 'under_armour' && (
-          <UnderArmourStoreView
+          <SimeonFitnessStoreView
             onToast={showToast}
           />
         )}

@@ -1,6 +1,6 @@
 {
   "name": "Simeon Fitness",
-  "description": "A premier Nigerian fitness model and wellness companion featuring AI gym machine detection, live workout tracking, Bluetooth smart eyewear music control, Under Armour athletic gear showcase, and vibrant orange aesthetic.",
+  "description": "Premier Nigerian fitness companion & customized Simeon Fitness clothing brand featuring over 60 outfit styles modeled across gym postures, Nike and Jordan footwear, AI gym machine detection, smart eyewear audio, and Paystack OPay direct checkout.",
   "requestFramePermissions": ["camera", "microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

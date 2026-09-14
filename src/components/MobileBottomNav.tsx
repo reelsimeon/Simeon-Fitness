@@ -145,7 +145,7 @@ export function MobileBottomNav({
             </button>
           </div>
 
-          {/* Tab 4: Under Armour Store */}
+          {/* Tab 4: Simeon Brand Store */}
           <button
             onClick={() => handleSelectTab('under_armour')}
             className={`flex flex-col items-center justify-center flex-1 h-full transition-all active:scale-95 cursor-pointer ${
@@ -156,7 +156,7 @@ export function MobileBottomNav({
               <ShoppingBag className="w-5 h-5" />
             </div>
             <span className={`text-[10px] tracking-tight font-bold mt-0.5 ${activeTab === 'under_armour' ? 'font-black text-orange-600' : ''}`}>
-              UA Store
+              Simeon Brand
             </span>
           </button>
 

@@ -728,3 +728,113 @@ export function buildWelcomeEmail(
     </html>
   `;
 }
+
+/**
+ * Build HTML notification email to Coach Simeon / Admin upon verified payment completion
+ */
+export function buildPaymentVerifiedAdminEmail(details: {
+  customerName: string;
+  customerPhone?: string;
+  customerEmail?: string;
+  planOrItem: string;
+  amountNaira: number;
+  paymentMethod: string;
+  referenceId: string;
+  verifiedAt: string;
+  opayAccountUsed: string;
+}): string {
+  const formattedAmount = details.amountNaira.toLocaleString();
+  return `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #0f172a; margin: 0; padding: 20px; color: #334155; }
+        .container { max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 24px; overflow: hidden; box-shadow: 0 20px 40px rgba(0,0,0,0.3); border: 2px solid #ea580c; }
+        .header { background: linear-gradient(135deg, #ea580c 0%, #c2410c 100%); color: #ffffff; padding: 32px 24px; text-align: center; }
+        .header h1 { margin: 0; font-size: 24px; font-weight: 900; letter-spacing: -0.5px; }
+        .header p { margin: 8px 0 0; font-size: 13px; font-weight: 700; opacity: 0.95; }
+        .content { padding: 32px 24px; }
+        .status-badge { display: inline-block; background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7; padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 800; text-transform: uppercase; margin-bottom: 20px; }
+        .amount-box { background: #fff7ed; border: 2px solid #fdba74; border-radius: 16px; padding: 20px; text-align: center; margin-bottom: 24px; }
+        .amount-label { font-size: 12px; font-weight: 800; color: #9a3412; text-transform: uppercase; letter-spacing: 0.5px; }
+        .amount-val { font-size: 36px; font-weight: 900; color: #c2410c; margin-top: 4px; font-family: monospace; }
+        .table { width: 100%; border-collapse: collapse; margin-bottom: 24px; font-size: 13px; }
+        .table tr td { padding: 12px 8px; border-bottom: 1px solid #f1f5f9; }
+        .table tr td:first-child { font-weight: 700; color: #64748b; width: 40%; }
+        .table tr td:last-child { font-weight: 800; color: #0f172a; }
+        .opay-box { background: #0f172a; color: #ffffff; border-radius: 16px; padding: 16px; margin-bottom: 24px; }
+        .opay-title { color: #fb923c; font-size: 12px; font-weight: 800; text-transform: uppercase; margin-bottom: 6px; }
+        .opay-detail { font-family: monospace; font-size: 13px; color: #f8fafc; }
+        .footer { background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 20px; text-align: center; font-size: 11px; color: #94a3b8; }
+      </style>
+    </head>
+    <body>
+      <div class="container">
+        <div class="header">
+          <h1>⚡ SIMEON FITNESS ADMIN ALERT</h1>
+          <p>Verified Payment Received & Confirmed</p>
+        </div>
+        <div class="content">
+          <div style="text-align: center;">
+            <span class="status-badge">✅ Payment Verification Complete</span>
+          </div>
+
+          <div class="amount-box">
+            <div class="amount-label">Verified Payment Amount</div>
+            <div class="amount-val">₦${formattedAmount}</div>
+          </div>
+
+          <table class="table">
+            <tr>
+              <td>Athlete / Customer</td>
+              <td><strong>${details.customerName}</strong></td>
+            </tr>
+            <tr>
+              <td>Contact Phone</td>
+              <td><strong>${details.customerPhone || 'Not provided'}</strong></td>
+            </tr>
+            <tr>
+              <td>Email Address</td>
+              <td><strong>${details.customerEmail || 'Not provided'}</strong></td>
+            </tr>
+            <tr>
+              <td>Plan / Purchased Item</td>
+              <td><strong>${details.planOrItem}</strong></td>
+            </tr>
+            <tr>
+              <td>Payment Channel</td>
+              <td><strong>${details.paymentMethod}</strong></td>
+            </tr>
+            <tr>
+              <td>Reference ID</td>
+              <td><span style="font-family: monospace; color: #ea580c;">${details.referenceId}</span></td>
+            </tr>
+            <tr>
+              <td>Verified Timestamp</td>
+              <td>${new Date(details.verifiedAt).toLocaleString('en-GB')}</td>
+            </tr>
+          </table>
+
+          <div class="opay-box">
+            <div class="opay-title">Verified OPay Credit Channel:</div>
+            <div class="opay-detail">Bank: OPay (Digital Services)</div>
+            <div class="opay-detail">Account: <strong>649 987 2987</strong></div>
+            <div class="opay-detail">Account Name: <strong>SIMEON SELUMUN AONDOAVER</strong></div>
+          </div>
+
+          <p style="font-size: 12px; color: #64748b; line-height: 1.5;">
+            💡 The subscriber’s VIP Athlete pass has been automatically activated on the website with instant verification status. No manual receipt photos or photo generation sharing required.
+          </p>
+        </div>
+        <div class="footer">
+          <p><strong>Coach Simeon Fitness Pro Notification System</strong> • Lagos / Abuja / Worldwide</p>
+          <p>Dispatched to admin address: aondoaversimeon2@gmail.com</p>
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+}
+
