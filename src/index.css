@@ -1,5 +1,24 @@
 @import "tailwindcss";
 
+@keyframes marquee {
+  0% { transform: translateX(100%); }
+  100% { transform: translateX(-100%); }
+}
+
+.animate-marquee {
+  display: inline-block;
+  animation: marquee 25s linear infinite;
+}
+
+.font-brand-display {
+  font-family: 'Outfit', sans-serif;
+  letter-spacing: -0.03em;
+}
+
+.text-brand-glow {
+  text-shadow: 0 0 25px rgba(234, 88, 12, 0.4);
+}
+
 /* Google Sign-In Button Styles */
 .gsi-material-button {
   -moz-user-select: none;

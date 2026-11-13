@@ -10,11 +10,15 @@ import {
   Home,
   Zap,
   Shirt,
-  Play
+  Play,
+  Video,
+  User,
+  Volume2
 } from 'lucide-react';
 import { FITNESS_EQUIPMENT } from '../data/equipmentData';
 import { EquipmentItem, EquipmentExercise } from '../types';
 import { AnimatedFitnessModel, detectAnimationType } from './AnimatedFitnessModel';
+import { bluetoothAudio } from '../utils/bluetoothAudioService';
 
 interface EquipmentGuideViewProps {
   onStartWorkoutTab?: () => void;
@@ -25,6 +29,11 @@ export function EquipmentGuideView({ onStartWorkoutTab }: EquipmentGuideViewProp
   const [activeItem, setActiveItem] = useState<EquipmentItem>(FITNESS_EQUIPMENT[0]);
   const [activeExerciseModal, setActiveExerciseModal] = useState<EquipmentExercise | null>(null);
   const [selectedExerciseIndex, setSelectedExerciseIndex] = useState<number>(0);
+  
+  // Video Masterclass Modal State
+  const [isVideoModalOpen, setIsVideoModalOpen] = useState<boolean>(false);
+  const [videoMasterclassItem, setVideoMasterclassItem] = useState<EquipmentItem | null>(null);
+  const [isPlayingVideo, setIsPlayingVideo] = useState<boolean>(true);
 
   const categories = ['All', 'Free Weights', 'Bands & Cables', 'Benches & Racks', 'Conditioning & Agility'];
 
@@ -35,44 +44,65 @@ export function EquipmentGuideView({ onStartWorkoutTab }: EquipmentGuideViewProp
 
   const currentExercise = activeItem.exercises[selectedExerciseIndex] || activeItem.exercises[0];
 
+  const handleOpenVideoMasterclass = (item: EquipmentItem) => {
+    setVideoMasterclassItem(item);
+    setIsVideoModalOpen(true);
+    setIsPlayingVideo(true);
+    try {
+      bluetoothAudio.speakInEyewear(`Coach Simeon Video Masterclass: Now playing tutorial for ${item.name}. Pay close attention to form and breathing.`);
+    } catch (e) {
+      console.warn('Speech notice:', e);
+    }
+  };
+
   return (
     <div className="space-y-6">
       
-      {/* View Header Banner */}
+      {/* View Header Banner with Coach Simeon Uploaded Photo Badge */}
       <div className="bg-gradient-to-r from-orange-600 via-amber-600 to-orange-500 rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
         <div className="absolute -right-12 -bottom-12 w-64 h-64 bg-white/10 rounded-full blur-2xl pointer-events-none" />
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <span className="text-[11px] font-black uppercase tracking-widest text-amber-200 bg-black/20 px-3 py-1 rounded-full border border-white/10 inline-flex items-center">
-              <Zap className="w-3 h-3 mr-1.5 fill-amber-300" />
-              Live Equipment Directory
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="space-y-2">
+            <span className="text-[11px] font-black uppercase tracking-widest text-amber-200 bg-black/25 px-3.5 py-1 rounded-full border border-white/20 inline-flex items-center shadow-xs">
+              <Video className="w-3.5 h-3.5 mr-1.5 text-amber-300 animate-pulse" />
+              Models Video Masterclass & Instructions
             </span>
-            <h2 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight">
-              Realistic Under Armour Biomechanics & Gym Fleet Guide
+            <h2 className="text-2xl sm:text-3xl md:text-4xl font-black font-brand-display tracking-tight">
+              Master Every Fitness Instrument with Coach Simeon & Models
             </h2>
-            <p className="text-orange-100 text-xs sm:text-sm max-w-2xl leading-relaxed font-medium">
-              Study proper exercise biomechanics with our realistic Nigerian athletic male model dressed in Under Armour performance compression gear. Hear Coach Simeon's Nigerian voice cues, master tempo, joint angles, and Nigerian home-gym alternatives.
+            <p className="text-orange-100 text-xs sm:text-sm max-w-2xl leading-relaxed font-normal">
+              Watch our professional models wearing Simeon Fitness gear teach you step-by-step how to use every gym instrument listed. Master correct joint angles, tempo, and safety fundamentals.
             </p>
           </div>
 
-          {onStartWorkoutTab && (
+          <div className="flex flex-col sm:flex-row items-center gap-3">
             <button
-              onClick={onStartWorkoutTab}
-              className="inline-flex items-center justify-center px-5 py-3 rounded-2xl bg-slate-950 hover:bg-slate-900 text-amber-400 font-black text-xs uppercase tracking-wider transition-all shadow-lg active:scale-95 shrink-0 border border-amber-400/30 cursor-pointer"
+              onClick={() => handleOpenVideoMasterclass(activeItem)}
+              className="px-5 py-3.5 rounded-2xl bg-slate-950 hover:bg-slate-900 text-orange-400 font-black text-xs uppercase tracking-wider transition-all shadow-xl active:scale-95 shrink-0 border border-orange-500/40 flex items-center space-x-2 cursor-pointer"
             >
-              <Flame className="w-4 h-4 mr-2 text-orange-500 fill-orange-500" />
-              Try in Live Workouts
+              <Play className="w-4 h-4 fill-orange-400 text-orange-400" />
+              <span>Watch Video Masterclass</span>
             </button>
-          )}
+
+            {onStartWorkoutTab && (
+              <button
+                onClick={onStartWorkoutTab}
+                className="px-5 py-3.5 rounded-2xl bg-white hover:bg-orange-50 text-slate-900 font-black text-xs uppercase tracking-wider transition-all shadow-lg active:scale-95 shrink-0 cursor-pointer"
+              >
+                <Flame className="w-4 h-4 mr-1.5 text-orange-600 fill-orange-600 inline" />
+                Live Workouts
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* FEATURED: REALISTIC UNDER ARMOUR FITNESS MODEL BIOMECHANICS STAGE */}
+      {/* FEATURED: REALISTIC UNDER ARMOUR & SIMEON FITNESS MODEL BIOMECHANICS STAGE */}
       <div className="bg-white rounded-3xl p-5 sm:p-7 border border-orange-200/90 shadow-xl space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-orange-100">
           <div>
             <div className="flex items-center space-x-2">
-              <span className="px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-800 text-[10px] font-black uppercase tracking-wider">
+              <span className="px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-900 text-[10px] font-black uppercase tracking-wider">
                 {activeItem.name}
               </span>
               <span className="text-xs font-bold text-slate-400">
@@ -103,11 +133,24 @@ export function EquipmentGuideView({ onStartWorkoutTab }: EquipmentGuideViewProp
         </div>
 
         {/* Live Animated Under Armour Model Demonstration */}
-        <AnimatedFitnessModel
-          exerciseName={currentExercise.name}
-          focusMuscles={currentExercise.targetMuscles}
-          exerciseType={detectAnimationType(currentExercise.name)}
-        />
+        <div className="relative">
+          <AnimatedFitnessModel
+            exerciseName={currentExercise.name}
+            focusMuscles={currentExercise.targetMuscles}
+            exerciseType={detectAnimationType(currentExercise.name)}
+          />
+
+          {/* Floating Watch Video Instruction Badge */}
+          <div className="absolute top-3 right-3 z-20">
+            <button
+              onClick={() => handleOpenVideoMasterclass(activeItem)}
+              className="px-3.5 py-2 rounded-xl bg-slate-950/90 hover:bg-slate-900 text-white font-black text-[11px] uppercase tracking-wider shadow-lg flex items-center space-x-1.5 border border-orange-500/50 backdrop-blur-md cursor-pointer animate-bounce"
+            >
+              <Video className="w-3.5 h-3.5 text-orange-400" />
+              <span>Watch Model Tutorial 🎬</span>
+            </button>
+          </div>
+        </div>
 
         {/* Exercise Quick Cue Bar */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-1">
@@ -132,7 +175,7 @@ export function EquipmentGuideView({ onStartWorkoutTab }: EquipmentGuideViewProp
           <div className="p-3.5 rounded-2xl bg-slate-900 text-white border border-slate-800">
             <span className="font-extrabold text-amber-300 block mb-1 flex items-center">
               <Shirt className="w-3.5 h-3.5 mr-1 text-orange-400" />
-              Coach Under Armour Tip:
+              Coach Simeon Form Cue:
             </span>
             <p className="text-slate-300 font-normal line-clamp-2">
               {currentExercise.proFormTip}
@@ -158,7 +201,7 @@ export function EquipmentGuideView({ onStartWorkoutTab }: EquipmentGuideViewProp
         ))}
       </div>
 
-      {/* Equipment Grid Cards */}
+      {/* Equipment Grid Cards with Video Instruction Buttons */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {filteredItems.map((item) => {
           const isSelected = activeItem.id === item.id;
@@ -187,6 +230,18 @@ export function EquipmentGuideView({ onStartWorkoutTab }: EquipmentGuideViewProp
                   <span className="absolute top-2 left-2 text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-lg bg-slate-950/80 text-white backdrop-blur-xs">
                     {item.category}
                   </span>
+
+                  {/* Watch Video Badge */}
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleOpenVideoMasterclass(item);
+                    }}
+                    className="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-[10px] font-black uppercase tracking-wider shadow-md flex items-center space-x-1 cursor-pointer"
+                  >
+                    <Play className="w-3 h-3 fill-white" />
+                    <span>Watch Video</span>
+                  </button>
                 </div>
 
                 <h3 className="text-base font-black text-slate-900 mb-1 leading-snug group-hover:text-orange-600 transition-colors">
@@ -219,13 +274,22 @@ export function EquipmentGuideView({ onStartWorkoutTab }: EquipmentGuideViewProp
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
-                <div className="absolute bottom-2.5 left-2.5 right-2.5 p-2.5 rounded-xl bg-slate-950/80 backdrop-blur-md text-white">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-400 block">
-                    Target Adaptations
-                  </span>
-                  <span className="text-xs font-bold">
-                    {activeItem.bestFor}
-                  </span>
+                <div className="absolute bottom-2.5 left-2.5 right-2.5 p-2.5 rounded-xl bg-slate-950/80 backdrop-blur-md text-white flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-400 block">
+                      Target Adaptations
+                    </span>
+                    <span className="text-xs font-bold">
+                      {activeItem.bestFor}
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => handleOpenVideoMasterclass(activeItem)}
+                    className="p-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white shadow-sm cursor-pointer"
+                    title="Watch video masterclass"
+                  >
+                    <Play className="w-4 h-4 fill-white" />
+                  </button>
                 </div>
               </div>
             </div>
@@ -316,6 +380,123 @@ export function EquipmentGuideView({ onStartWorkoutTab }: EquipmentGuideViewProp
             </div>
           </div>
 
+        </div>
+      )}
+
+      {/* 🎬 MODEL VIDEO MASTERCLASS MODAL (SHOWING COACH SIMEON & MODELS TEACHING HOW TO USE EQUIPMENT) */}
+      {isVideoModalOpen && videoMasterclassItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-fade-in">
+          <div className="max-w-3xl w-full p-6 sm:p-8 rounded-3xl bg-slate-950 border border-orange-500/50 shadow-2xl text-white space-y-6 max-h-[92vh] overflow-y-auto relative">
+            
+            {/* Close Button */}
+            <button
+              onClick={() => setIsVideoModalOpen(false)}
+              className="absolute top-5 right-5 p-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+            >
+              ✕
+            </button>
+
+            {/* Modal Header */}
+            <div className="flex items-center space-x-3">
+              <div className="w-12 h-12 rounded-2xl overflow-hidden border-2 border-orange-500 shrink-0 shadow-md">
+                <img 
+                  src="/public/assets/aistudio/E68EF888-4496-4CB8-B4F8-8287D26E3C48_d1135bcc.jpeg" 
+                  alt="Coach Simeon"
+                  className="w-full h-full object-cover object-top"
+                />
+              </div>
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-widest text-orange-400 bg-orange-500/20 px-2.5 py-0.5 rounded-full border border-orange-500/30">
+                  🎬 Simeon Fitness Model Video Masterclass
+                </span>
+                <h3 className="text-xl sm:text-2xl font-black text-white mt-0.5">
+                  How to Use: {videoMasterclassItem.name}
+                </h3>
+              </div>
+            </div>
+
+            {/* Simulated High-Definition Video Player Stage */}
+            <div className="relative aspect-video rounded-3xl bg-black overflow-hidden border-2 border-orange-500/40 shadow-2xl group">
+              <img
+                src={videoMasterclassItem.image}
+                alt={videoMasterclassItem.name}
+                className={`w-full h-full object-cover transition-transform duration-1000 ${isPlayingVideo ? 'scale-105 opacity-90' : 'opacity-70'}`}
+              />
+
+              {/* Atmospheric Gradient */}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
+
+              {/* Coach & Model Overlay Watermark */}
+              <div className="absolute top-4 left-4 flex items-center space-x-2 bg-black/75 backdrop-blur-md px-3 py-1.5 rounded-2xl border border-white/15">
+                <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" />
+                <span className="text-[10px] font-black uppercase text-white">LIVE COACHING MODEL FEED</span>
+              </div>
+
+              {/* Center Play / Pause Indicator */}
+              <div className="absolute inset-0 flex items-center justify-center">
+                <button
+                  onClick={() => setIsPlayingVideo(!isPlayingVideo)}
+                  className="w-16 h-16 rounded-full bg-orange-600/90 hover:bg-orange-500 text-white flex items-center justify-center shadow-2xl transition-transform active:scale-95 cursor-pointer border-2 border-white/40"
+                >
+                  {isPlayingVideo ? <Volume2 className="w-7 h-7 animate-pulse" /> : <Play className="w-7 h-7 fill-white ml-0.5" />}
+                </button>
+              </div>
+
+              {/* Bottom Video Caption & Instructor */}
+              <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between text-xs">
+                <div className="space-y-0.5">
+                  <span className="text-amber-300 font-bold block">Instructor: Coach Simeon & Adaeze</span>
+                  <span className="text-white font-black">{videoMasterclassItem.summary}</span>
+                </div>
+                <span className="px-3 py-1 rounded-xl bg-orange-600 text-white font-mono font-bold text-xs">
+                  01:45 / 05:00
+                </span>
+              </div>
+            </div>
+
+            {/* Step-by-Step Instructions & Exercises */}
+            <div className="space-y-3">
+              <h4 className="text-xs font-black uppercase tracking-wider text-orange-400 flex items-center">
+                <Target className="w-4 h-4 mr-1.5 text-orange-400" />
+                Step-by-Step Instructions & Form Checklist
+              </h4>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {videoMasterclassItem.exercises.map((ex, idx) => (
+                  <div key={idx} className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-amber-300">{ex.name}</span>
+                      <span className="text-[10px] bg-orange-500/20 text-orange-300 px-2 py-0.5 rounded font-mono">{ex.repsOrTime}</span>
+                    </div>
+                    <p className="text-[11px] text-slate-300 leading-relaxed font-normal">
+                      {ex.howTo}
+                    </p>
+                    <div className="p-2 rounded-xl bg-orange-950/50 border border-orange-500/30 text-[10px] text-orange-200">
+                      <strong>Coach Cue:</strong> {ex.proFormTip}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Nigerian Home Hack in Modal */}
+            <div className="p-4 rounded-2xl bg-orange-500/15 border border-orange-500/30 flex items-start space-x-3 text-xs">
+              <Home className="w-5 h-5 text-orange-400 shrink-0 mt-0.5" />
+              <div>
+                <strong className="text-orange-300 block mb-0.5 font-black uppercase tracking-wider">Naija Home-Gym Alternative</strong>
+                <p className="text-slate-200 font-normal">{videoMasterclassItem.nigerianHomeHack}</p>
+              </div>
+            </div>
+
+            {/* Close Masterclass Button */}
+            <button
+              onClick={() => setIsVideoModalOpen(false)}
+              className="w-full py-4 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-slate-950 font-black text-xs uppercase tracking-wider transition-all shadow-xl active:scale-95 cursor-pointer"
+            >
+              Close Masterclass & Continue Training
+            </button>
+
+          </div>
         </div>
       )}
 

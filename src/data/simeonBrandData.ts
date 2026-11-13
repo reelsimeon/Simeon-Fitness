@@ -5,6 +5,11 @@ import malePostureImg from '../assets/images/male_model_postures_1789349751567.j
 import shoesImg from '../assets/images/nike_adidas_shoes_1789349641394.jpg';
 import actionImg from '../assets/images/fitness_models_action_1789349657929.jpg';
 import sfLogoImg from '../assets/images/simeon_sf_logo_1789349624699.jpg';
+import femaleAcidwashImg from '../assets/images/female_acidwash_set_1789351804227.jpg';
+import maleStringerImg from '../assets/images/male_stringer_shoot_1789351824526.jpg';
+import femaleContourCropImg from '../assets/images/female_contour_crop_1789351842673.jpg';
+import malePumpCoverImg from '../assets/images/male_pump_cover_1789351858742.jpg';
+import sneakerShootImg from '../assets/images/sneaker_shoot_1789351876433.jpg';
 
 export interface SimeonColorway {
   name: string;
@@ -29,7 +34,7 @@ export interface SimeonProduct {
   priceNaira: number;
   originalPriceNaira?: number;
   gender: "Women's Athletic" | "Men's Athletic" | "Unisex Athlete";
-  modelAmbassador: "Lead Female Ambassador (Real Facial Updo)" | "Coach Simeon Lead Male Ambassador (Real Facial Beard)" | "Both Ambassadors";
+  modelAmbassador: string;
   modelPosture: string;
   brandLogoPlacement: string;
   colorways: SimeonColorway[];
@@ -52,7 +57,12 @@ export const SIMEON_BRAND_ASSETS = {
   femalePosture: femalePostureImg,
   malePosture: malePostureImg,
   shoesShowcase: shoesImg,
-  actionLookbook: actionImg
+  actionLookbook: actionImg,
+  femaleAcidwash: femaleAcidwashImg,
+  maleStringer: maleStringerImg,
+  femaleContourCrop: femaleContourCropImg,
+  malePumpCover: malePumpCoverImg,
+  sneakerShoot: sneakerShootImg,
 };
 
 export const BRAND_ASSETS = {
@@ -71,8 +81,8 @@ export const ATHLETE_MODELS = {
     id: 'female_lead',
     name: 'Adaeze (Lead Female Ambassador)',
     role: 'Simeon Fitness Lead Female Model',
-    facialPhoto: femaleModelImg,
-    image: femaleModelImg,
+    facialPhoto: femaleAcidwashImg,
+    image: femaleAcidwashImg,
     postureImage: femalePostureImg,
     specialty: 'Glute & Sculpt Specialist',
     facialFeatures: 'Authentic facial styling with braided high top bun, warm radiant complexion',
@@ -83,17 +93,17 @@ export const ATHLETE_MODELS = {
     id: 'male_lead',
     name: 'Coach Simeon (Founder & Athlete)',
     role: 'Elite Conditioning Coach & Pro Model',
-    facialPhoto: maleModelImg,
-    image: maleModelImg,
+    facialPhoto: '/public/assets/aistudio/E68EF888-4496-4CB8-B4F8-8287D26E3C48_d1135bcc.jpeg',
+    image: '/public/assets/aistudio/E68EF888-4496-4CB8-B4F8-8287D26E3C48_d1135bcc.jpeg',
     postureImage: malePostureImg,
     specialty: 'Heavy Iron & Pump Specialist',
-    facialFeatures: 'Authentic facial styling with sculpted beard, chiseled athletic build',
+    facialFeatures: 'Coach Simeon professional portrait in Under Armour athletic apparel',
     height: '6ft 1in (185cm)',
     modelSize: 'Wearing Size L',
   }
 };
 
-export const SIMEON_BRAND_PRODUCTS: SimeonProduct[] = [
+const RAW_SIMEON_BRAND_PRODUCTS: SimeonProduct[] = [
   // ==========================================
   // SECTION 1: WOMEN'S PERFORMANCE COLLECTION (15 Designs)
   // ==========================================
@@ -1816,3 +1826,60 @@ export const SIMEON_BRAND_PRODUCTS: SimeonProduct[] = [
     inStock: true
   }
 ];
+
+// Diverse, non-duplicate editorial photoshoot image distribution across real model facials & categories
+const FEMALE_EDITORIAL_SHOOTS = [
+  femaleAcidwashImg,
+  femaleContourCropImg,
+  femalePostureImg,
+  femaleModelImg,
+  actionImg
+];
+
+const MALE_EDITORIAL_SHOOTS = [
+  maleStringerImg,
+  malePumpCoverImg,
+  malePostureImg,
+  maleModelImg,
+  actionImg
+];
+
+const SNEAKER_EDITORIAL_SHOOTS = [
+  sneakerShootImg,
+  shoesImg
+];
+
+export const SIMEON_BRAND_PRODUCTS: SimeonProduct[] = RAW_SIMEON_BRAND_PRODUCTS.map((prod, index) => {
+  let photo = prod.featuredImage;
+
+  if (prod.category === 'womens_activewear') {
+    photo = FEMALE_EDITORIAL_SHOOTS[index % FEMALE_EDITORIAL_SHOOTS.length];
+  } else if (prod.category === 'mens_activewear' || prod.category === 'iron_club_pump') {
+    photo = MALE_EDITORIAL_SHOOTS[index % MALE_EDITORIAL_SHOOTS.length];
+  } else if (prod.category === 'footwear_sneakers') {
+    photo = SNEAKER_EDITORIAL_SHOOTS[index % SNEAKER_EDITORIAL_SHOOTS.length];
+  } else if (prod.gender.includes('Women')) {
+    photo = FEMALE_EDITORIAL_SHOOTS[index % FEMALE_EDITORIAL_SHOOTS.length];
+  } else if (prod.gender.includes('Men')) {
+    photo = MALE_EDITORIAL_SHOOTS[index % MALE_EDITORIAL_SHOOTS.length];
+  } else {
+    photo = (index % 2 === 0) 
+      ? MALE_EDITORIAL_SHOOTS[index % MALE_EDITORIAL_SHOOTS.length] 
+      : FEMALE_EDITORIAL_SHOOTS[index % FEMALE_EDITORIAL_SHOOTS.length];
+  }
+
+  const derivedBrand = prod.brand || (
+    prod.brandSubline.includes('Nike') ? 'Nike' :
+    prod.brandSubline.includes('Adidas') ? 'Adidas' :
+    prod.brandSubline.includes('Jordan') ? 'Air Jordan' :
+    prod.brandSubline.includes('Air Force') ? 'Air Force 1' :
+    prod.brandSubline.includes('Trainer') ? 'Trainer Shoes' :
+    'Simeon Fitness'
+  );
+
+  return {
+    ...prod,
+    featuredImage: photo,
+    brand: derivedBrand
+  };
+});

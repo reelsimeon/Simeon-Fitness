@@ -23,6 +23,7 @@ import { MobileBottomNav } from './components/MobileBottomNav';
 import { ShareModal } from './components/ShareModal';
 import { SignUpModal } from './components/SignUpModal';
 import { SocialContactBar } from './components/SocialContactBar';
+import { SimeonBrandBanner } from './components/SimeonBrandBanner';
 import { MemberProfile } from './types';
 import { 
   loadFavorites, 
@@ -127,6 +128,7 @@ export default function App() {
 
   return (
     <MobileDeviceFrame activeTabTitle={activeTab}>
+      <SimeonBrandBanner />
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed top-14 left-4 right-4 z-50 px-4 py-2.5 rounded-2xl bg-slate-900/95 text-white text-xs font-semibold shadow-2xl flex items-center space-x-2 animate-fade-in border border-orange-500/40 backdrop-blur-md">

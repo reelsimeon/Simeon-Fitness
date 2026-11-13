@@ -45,6 +45,25 @@ export function SimeonFitnessStoreView({ onToast }: SimeonFitnessStoreViewProps)
   const [modalSelectedSize, setModalSelectedSize] = useState<string>('');
   const [modalSelectedColor, setModalSelectedColor] = useState<string>('');
 
+  // Per-card interactive color switching (tap photo or color swatch to change)
+  const [cardColorIndices, setCardColorIndices] = useState<Record<string, number>>({});
+
+  const handleCycleCardColor = (productId: string, totalColors: number) => {
+    if (totalColors <= 1) return;
+    setCardColorIndices(prev => {
+      const nextIdx = ((prev[productId] ?? 0) + 1) % totalColors;
+      return { ...prev, [productId]: nextIdx };
+    });
+  };
+
+  const handleSelectCardColor = (productId: string, index: number, colorName: string) => {
+    setCardColorIndices(prev => ({
+      ...prev,
+      [productId]: index
+    }));
+    onToast(`Color switched to ${colorName}`);
+  };
+
   // Cart / Order Bag State
   const [cart, setCart] = useState<SimeonOrderItem[]>([]);
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
@@ -60,10 +79,21 @@ export function SimeonFitnessStoreView({ onToast }: SimeonFitnessStoreViewProps)
 
   const filteredProducts = SIMEON_BRAND_PRODUCTS.filter(item => {
     const itemBrand = item.brand || item.brandSubline || 'Simeon Fitness';
-    const matchesCat = selectedCategory === 'all' || item.category === selectedCategory;
+    const matchesCat = selectedCategory === 'all' || 
+                       item.category === selectedCategory ||
+                       (selectedCategory === 'womens_activewear' && String(item.category).includes('women')) ||
+                       (selectedCategory === 'mens_activewear' && String(item.category).includes('men')) ||
+                       (selectedCategory === 'footwear_sneakers' && (String(item.category).includes('footwear') || String(item.category).includes('shoes'))) ||
+                       (selectedCategory === 'iron_club_pump' && String(item.category).includes('iron')) ||
+                       (selectedCategory === 'accessories_gear' && (String(item.category).includes('gear') || String(item.category).includes('accessories')));
+
     const matchesBrand = selectedBrand === 'all' || itemBrand.toLowerCase().includes(selectedBrand.toLowerCase());
     const matchesGender = selectedGender === 'all' || item.gender.toLowerCase().includes(selectedGender.toLowerCase());
-    const matchesAmbassador = selectedAmbassador === 'all' || item.modelAmbassador === selectedAmbassador;
+    const matchesAmbassador = selectedAmbassador === 'all' || 
+                              item.modelAmbassador.toLowerCase().includes(selectedAmbassador.toLowerCase()) ||
+                              (selectedAmbassador === 'male' && (item.modelAmbassador.toLowerCase().includes('male') || item.gender.toLowerCase().includes('men'))) ||
+                              (selectedAmbassador === 'female' && (item.modelAmbassador.toLowerCase().includes('female') || item.gender.toLowerCase().includes('women')));
+
     const matchesSearch = item.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
                           item.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           item.categoryLabel.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -73,9 +103,11 @@ export function SimeonFitnessStoreView({ onToast }: SimeonFitnessStoreViewProps)
   });
 
   const openProductModal = (product: SimeonBrandProduct) => {
+    const activeIdx = cardColorIndices[product.id] ?? 0;
+    const activeCw = product.colorways[activeIdx] || product.colorways[0];
     setModalProduct(product);
     setModalSelectedSize(product.sizes[0] || 'M');
-    setModalSelectedColor(product.colorways[0]?.name || 'Standard');
+    setModalSelectedColor(activeCw?.name || 'Standard');
   };
 
   const addToCart = (product: SimeonBrandProduct, size: string, color: string) => {
@@ -168,7 +200,7 @@ export function SimeonFitnessStoreView({ onToast }: SimeonFitnessStoreViewProps)
   const handleWhatsAppInquiry = () => {
     if (cart.length === 0) return;
     const itemsList = cart.map(i => `• ${i.product.name} [${i.product.brand}] (Size: ${i.selectedSize}, Color: ${i.selectedColor}, Qty: ${i.quantity}) - ₦${(i.product.priceNaira * i.quantity).toLocaleString()}`).join('%0A');
-    const text = `*SIMEON FITNESS PRO BRAND ORDER*%0A%0A*Athlete Details:*%0AName: ${buyerName || 'Valued Athlete'}%0APhone: ${buyerPhone || 'Not provided'}%0AAddress: ${deliveryAddress || 'Pending confirmation'}%0A%0A*Items Selected:*%0A${itemsList}%0A%0A*Total Amount:* ₦${cartTotalNaira.toLocaleString()}%0A%0A*Payment Destination:* OPay (6499872987 - SIMEON SELUMUN AONDOAVER)%0A%0AHello Coach Simeon, I have configured my Simeon Fitness outfits and footwear. Please arrange courier dispatch!`;
+    const text = `*SIMEON FITNESS PRO BRAND ORDER*%0A%0A*Athlete Details:*%0AName: ${buyerName || 'Valued Athlete'}%0APhone: ${buyerPhone || 'Not provided'}%0AAddress: ${deliveryAddress || 'Pending confirmation'}%0A%0A*Items Selected:*%0A${itemsList}%0A%0A*Total Amount:* ₦${cartTotalNaira.toLocaleString()}%0A%0A*Payment Destination:* OPay Direct Payment Gateway (%40reelsimeon)%0A%0AHello Coach Simeon, I have configured my Simeon Fitness outfits and footwear. Please arrange courier dispatch!`;
     const url = `https://wa.me/2349033333333?text=${text}`;
     window.open(url, '_blank');
     onToast('Opening WhatsApp order with Coach Simeon!');
@@ -234,7 +266,7 @@ export function SimeonFitnessStoreView({ onToast }: SimeonFitnessStoreViewProps)
 
               <div className="flex items-center space-x-2 bg-white/10 px-4 py-2.5 rounded-2xl border border-white/15 text-xs text-slate-200">
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                <span>Official OPay: <strong>649 987 2987</strong></span>
+                <span>OPay Direct App Gateway Enabled</span>
               </div>
             </div>
 
@@ -354,13 +386,12 @@ export function SimeonFitnessStoreView({ onToast }: SimeonFitnessStoreViewProps)
             Category:
           </span>
           {[
-            { id: 'all', label: 'All Outfits & Gear' },
-            { id: 'compression_tops', label: 'Compression Tops & Stringers' },
-            { id: 'shorts_pants', label: 'Shorts & Joggers' },
-            { id: 'shoes_footwear', label: 'Shoes & Footwear' },
-            { id: 'sports_bras_leggings', label: 'Sports Bras & Leggings' },
-            { id: 'hoodies_outerwear', label: 'Hoodies & Pump Covers' },
-            { id: 'gym_accessories', label: 'Bags & Accessories' }
+            { id: 'all', label: 'All 60+ Outfits & Kicks' },
+            { id: 'womens_activewear', label: "Women's Activewear & Sets" },
+            { id: 'mens_activewear', label: "Men's Performance Tops & Shorts" },
+            { id: 'footwear_sneakers', label: 'Sneakers (Nike, Jordan, Adidas)' },
+            { id: 'iron_club_pump', label: 'Heavy Iron & Pump Covers' },
+            { id: 'accessories_gear', label: 'Bags & Lifting Gear' }
           ].map(cat => (
             <button
               key={cat.id}
@@ -399,9 +430,9 @@ export function SimeonFitnessStoreView({ onToast }: SimeonFitnessStoreViewProps)
           <div className="flex items-center space-x-2">
             <span className="text-slate-400 font-bold uppercase text-[10px]">Model Showcase:</span>
             {[
-              { id: 'all', label: 'Both Models' },
-              { id: 'Male Fitness Model', label: 'Male Model' },
-              { id: 'Female Fitness Model', label: 'Female Model' }
+              { id: 'all', label: 'All Ambassadors' },
+              { id: 'male', label: 'Coach Simeon (Male)' },
+              { id: 'female', label: 'Adaeze (Female)' }
             ].map(m => (
               <button
                 key={m.id}
@@ -427,133 +458,187 @@ export function SimeonFitnessStoreView({ onToast }: SimeonFitnessStoreViewProps)
 
       {/* PRODUCTS GRID (OVER 60 STYLES) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-        {filteredProducts.map((product) => (
-          <div
-            key={product.id}
-            className="bg-white rounded-3xl border border-slate-200/90 shadow-sm hover:shadow-xl transition-all duration-300 overflow-hidden flex flex-col justify-between group"
-          >
-            {/* Visual Container */}
-            <div className="relative h-64 bg-slate-100 overflow-hidden">
-              <img
-                src={product.featuredImage}
-                alt={product.name}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-              />
+        {filteredProducts.map((product) => {
+          const activeColorIndex = cardColorIndices[product.id] ?? 0;
+          const activeColor = product.colorways[activeColorIndex] || product.colorways[0] || { name: 'Standard', hex: '#ea580c', bgClass: 'bg-orange-600' };
 
-              {/* Badges Overlay */}
-              <div className="absolute top-3 left-3 flex flex-col gap-1.5 items-start">
-                {product.badge && (
-                  <span className="px-3 py-1 rounded-full bg-orange-600 text-white text-[10px] font-black uppercase tracking-wider shadow-md">
-                    {product.badge}
-                  </span>
-                )}
-                <span className="px-2.5 py-0.5 rounded-full bg-black/75 backdrop-blur-xs text-white text-[10px] font-black">
-                  {product.brand || product.brandSubline || 'Simeon Fitness'}
-                </span>
-              </div>
-
-              {/* Model Posture Overlay */}
-              <div className="absolute bottom-3 left-3">
-                <span className="px-2.5 py-1 rounded-xl bg-slate-900/80 backdrop-blur-xs text-amber-300 text-[10px] font-bold flex items-center">
-                  <Flame className="w-3 h-3 mr-1 text-orange-400" />
-                  Posture: {product.modelPosture}
-                </span>
-              </div>
-
-              {/* Quick View Button */}
-              <button
-                onClick={() => openProductModal(product as unknown as SimeonBrandProduct)}
-                className="absolute top-3 right-3 p-2.5 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-md transition-all active:scale-90 cursor-pointer"
-                title="View Fit Guide & Colors"
+          return (
+            <div
+              key={product.id}
+              className="bg-white rounded-3xl border border-slate-200/90 shadow-sm hover:shadow-xl transition-all duration-300 overflow-hidden flex flex-col justify-between group"
+            >
+              {/* Visual Container - TAP PHOTO TO CYCLE COLORS */}
+              <div 
+                onClick={() => handleCycleCardColor(product.id, product.colorways.length)}
+                className="relative h-72 bg-slate-950 overflow-hidden cursor-pointer group/photo select-none"
+                title="Tap photo to change color"
               >
-                <Eye className="w-4 h-4" />
-              </button>
-            </div>
+                <img
+                  src={product.featuredImage}
+                  alt={product.name}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover group-hover/photo:scale-105 transition-transform duration-500"
+                />
 
-            {/* Card Body */}
-            <div className="p-6 space-y-3 flex-1 flex flex-col justify-between">
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-bold uppercase tracking-wider text-orange-600">
-                    {product.categoryLabel}
-                  </span>
-                  <span className="text-slate-400 font-semibold">{product.gender}</span>
-                </div>
+                {/* Dynamic Studio Color Atmosphere Overlay */}
+                <div 
+                  className="absolute inset-0 pointer-events-none transition-all duration-500 mix-blend-color opacity-30"
+                  style={{ backgroundColor: activeColor.hex }}
+                />
+                <div 
+                  className="absolute inset-0 pointer-events-none transition-all duration-500 opacity-35"
+                  style={{
+                    background: `radial-gradient(circle at 50% 115%, ${activeColor.hex} 0%, transparent 65%)`
+                  }}
+                />
+                <div className="absolute inset-0 pointer-events-none bg-gradient-to-t from-black/75 via-transparent to-black/25 opacity-60" />
 
-                <h3 className="text-lg font-black text-slate-900 leading-snug">
-                  {product.name}
-                </h3>
-
-                <p className="text-xs text-slate-600 line-clamp-2 font-normal">
-                  {product.tagline}
-                </p>
-              </div>
-
-              {/* Brand Logo Placement & Posture Info */}
-              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[10px] space-y-1">
-                <div className="flex items-center justify-between text-slate-600">
-                  <span className="font-bold">Logo Placement:</span>
-                  <span className="text-orange-700 font-semibold">{product.brandLogoPlacement}</span>
-                </div>
-                <div className="flex items-center justify-between text-slate-600">
-                  <span className="font-bold">Modeled By:</span>
-                  <span className="text-slate-900 font-bold">{product.modelAmbassador}</span>
-                </div>
-              </div>
-
-              {/* Available Colorway Options with Swatches */}
-              <div className="space-y-1">
-                <span className="text-[10px] uppercase font-bold text-slate-400">
-                  Color Options ({product.colorways.length}):
-                </span>
-                <div className="flex items-center space-x-2">
-                  {product.colorways.map((cw, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-center space-x-1 bg-slate-100 px-2 py-0.5 rounded-lg text-[10px] text-slate-700"
-                    >
-                      <span 
-                        className="w-2.5 h-2.5 rounded-full border border-slate-300 inline-block" 
-                        style={{ backgroundColor: cw.hex }}
-                      />
-                      <span className="font-semibold">{cw.name}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Price & Action */}
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                <div>
-                  <div className="flex items-baseline space-x-1.5">
-                    <span className="text-xl font-black text-slate-900">
-                      ₦{product.priceNaira.toLocaleString()}
+                {/* Badges Overlay */}
+                <div className="absolute top-3 left-3 flex flex-col gap-1.5 items-start z-10 pointer-events-none">
+                  {product.badge && (
+                    <span className="px-3 py-1 rounded-full bg-orange-600 text-white text-[10px] font-black uppercase tracking-wider shadow-md">
+                      {product.badge}
                     </span>
-                    {product.originalPriceNaira && (
-                      <span className="text-xs text-slate-400 line-through">
-                        ₦{product.originalPriceNaira.toLocaleString()}
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-[10px] font-bold text-emerald-700 block">
-                    OPay Direct Eligible
+                  )}
+                  <span className="px-2.5 py-0.5 rounded-full bg-black/80 backdrop-blur-xs text-white text-[10px] font-black border border-white/10">
+                    {product.brand || product.brandSubline || 'Simeon Fitness'}
                   </span>
                 </div>
 
+                {/* Model Posture & SF Logo Placement Overlay */}
+                <div className="absolute bottom-3 left-3 z-10 pointer-events-none">
+                  <span className="px-2.5 py-1 rounded-xl bg-slate-950/85 backdrop-blur-xs text-amber-300 text-[10px] font-bold flex items-center border border-white/10 shadow-sm">
+                    <Flame className="w-3 h-3 mr-1 text-orange-400" />
+                    Posture: {product.modelPosture}
+                  </span>
+                </div>
+
+                {/* Tap Photo To Change Color Indicator Pill */}
+                <div className="absolute bottom-3 right-3 z-10 flex items-center space-x-1.5 bg-black/85 backdrop-blur-md px-2.5 py-1 rounded-full border border-white/20 text-white shadow-lg text-[10px] font-bold group-hover/photo:scale-105 transition-all">
+                  <span 
+                    className="w-2.5 h-2.5 rounded-full border border-white/60 inline-block shrink-0 shadow-xs" 
+                    style={{ backgroundColor: activeColor.hex }} 
+                  />
+                  <span className="truncate max-w-[100px] text-amber-200">{activeColor.name}</span>
+                  <span className="text-[9px] text-orange-400 font-mono tracking-tight bg-orange-500/20 px-1 py-0.5 rounded">TAP PHOTO ↻</span>
+                </div>
+
+                {/* Quick View Button */}
                 <button
-                  onClick={() => openProductModal(product as unknown as SimeonBrandProduct)}
-                  className="px-4 py-2.5 rounded-2xl bg-orange-600 hover:bg-orange-500 text-white font-black text-xs uppercase tracking-wider transition-all shadow-md shadow-orange-600/25 active:scale-95 cursor-pointer flex items-center space-x-1.5"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openProductModal(product as unknown as SimeonBrandProduct);
+                  }}
+                  className="absolute top-3 right-3 z-10 p-2.5 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-md transition-all active:scale-90 cursor-pointer"
+                  title="View Fit Guide & Colors"
                 >
-                  <span>Select & Buy</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
+                  <Eye className="w-4 h-4" />
                 </button>
               </div>
 
-            </div>
+              {/* Card Body */}
+              <div className="p-6 space-y-3 flex-1 flex flex-col justify-between">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-bold uppercase tracking-wider text-orange-600">
+                      {product.categoryLabel}
+                    </span>
+                    <span className="text-slate-400 font-semibold">{product.gender}</span>
+                  </div>
 
-          </div>
-        ))}
+                  <h3 className="text-lg font-black text-slate-900 leading-snug">
+                    {product.name}
+                  </h3>
+
+                  <p className="text-xs text-slate-600 line-clamp-2 font-normal">
+                    {product.tagline}
+                  </p>
+                </div>
+
+                {/* Brand Logo Placement & Posture Info */}
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[10px] space-y-1">
+                  <div className="flex items-center justify-between text-slate-600">
+                    <span className="font-bold">Logo Placement:</span>
+                    <span className="text-orange-700 font-semibold">{product.brandLogoPlacement}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-slate-600">
+                    <span className="font-bold">Modeled By:</span>
+                    <span className="text-slate-900 font-bold">{product.modelAmbassador}</span>
+                  </div>
+                </div>
+
+                {/* Interactive Available Colorway Options with Clickable Swatches */}
+                <div className="space-y-1.5 pt-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] uppercase font-extrabold text-slate-500">
+                      Tap Color To Switch ({product.colorways.length}):
+                    </span>
+                    <span className="text-[10px] font-bold text-orange-600 flex items-center">
+                      <span className="w-2 h-2 rounded-full mr-1 inline-block" style={{ backgroundColor: activeColor.hex }} />
+                      {activeColor.name}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {product.colorways.map((cw, idx) => {
+                      const isSelected = activeColorIndex === idx;
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSelectCardColor(product.id, idx, cw.name);
+                          }}
+                          className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-xl text-[10px] font-bold transition-all cursor-pointer border ${
+                            isSelected
+                              ? 'bg-slate-950 text-white border-orange-500 shadow-md ring-2 ring-orange-500/50 scale-102'
+                              : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+                          }`}
+                          title={`Switch photo color to ${cw.name}`}
+                        >
+                          <span 
+                            className="w-2.5 h-2.5 rounded-full border border-white/60 shrink-0" 
+                            style={{ backgroundColor: cw.hex }}
+                          />
+                          <span>{cw.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Price & Action */}
+                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-baseline space-x-1.5">
+                      <span className="text-xl font-black text-slate-900">
+                        ₦{product.priceNaira.toLocaleString()}
+                      </span>
+                      {product.originalPriceNaira && (
+                        <span className="text-xs text-slate-400 line-through">
+                          ₦{product.originalPriceNaira.toLocaleString()}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[10px] font-bold text-emerald-700 block">
+                      OPay Direct Eligible
+                    </span>
+                  </div>
+
+                  <button
+                    onClick={() => openProductModal(product as unknown as SimeonBrandProduct)}
+                    className="px-4 py-2.5 rounded-2xl bg-orange-600 hover:bg-orange-500 text-white font-black text-xs uppercase tracking-wider transition-all shadow-md shadow-orange-600/25 active:scale-95 cursor-pointer flex items-center space-x-1.5"
+                  >
+                    <span>Select & Buy</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+              </div>
+
+            </div>
+          );
+        })}
       </div>
 
       {/* PRODUCT DETAIL & ORDER CONFIG MODAL */}
@@ -570,55 +655,103 @@ export function SimeonFitnessStoreView({ onToast }: SimeonFitnessStoreViewProps)
             </button>
 
             {/* Modal Header */}
-            <div className="flex flex-col sm:flex-row gap-6">
-              <div className="w-full sm:w-52 h-60 rounded-2xl bg-slate-100 overflow-hidden shrink-0 relative">
-                <img
-                  src={modalProduct.featuredImage}
-                  alt={modalProduct.name}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
-                />
-                <span className="absolute bottom-2 left-2 bg-black/80 text-white text-[9px] font-bold px-2 py-0.5 rounded">
-                  {modalProduct.brand}
-                </span>
-              </div>
+            {(() => {
+              const modalActiveCw = modalProduct.colorways.find(c => c.name === modalSelectedColor) || modalProduct.colorways[0];
+              
+              const cycleModalColor = () => {
+                if (modalProduct.colorways.length <= 1) return;
+                const currIdx = modalProduct.colorways.findIndex(c => c.name === modalSelectedColor);
+                const nextIdx = (currIdx + 1) % modalProduct.colorways.length;
+                setModalSelectedColor(modalProduct.colorways[nextIdx].name);
+              };
 
-              <div className="space-y-2 flex-1">
-                <div className="flex items-center space-x-2">
-                  <span className="text-xs font-black uppercase text-orange-600 tracking-wider">
-                    {modalProduct.categoryLabel}
-                  </span>
-                  <span className="text-slate-400">•</span>
-                  <span className="text-xs text-slate-600 font-bold">{modalProduct.gender}</span>
-                </div>
+              return (
+                <div className="flex flex-col sm:flex-row gap-6">
+                  {/* Interactive Modal Image - Tap to switch color */}
+                  <div 
+                    onClick={cycleModalColor}
+                    className="w-full sm:w-60 h-64 sm:h-72 rounded-2xl bg-slate-950 overflow-hidden shrink-0 relative cursor-pointer group/modalPhoto select-none"
+                    title="Tap photo to change color option"
+                  >
+                    <img
+                      src={modalProduct.featuredImage}
+                      alt={modalProduct.name}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover group-hover/modalPhoto:scale-105 transition-transform duration-500"
+                    />
 
-                <h3 className="text-2xl font-black text-slate-900 leading-tight">
-                  {modalProduct.name}
-                </h3>
+                    {/* Dynamic Color Atmospheric Tint */}
+                    {modalActiveCw && (
+                      <>
+                        <div 
+                          className="absolute inset-0 pointer-events-none transition-all duration-500 mix-blend-color opacity-35"
+                          style={{ backgroundColor: modalActiveCw.hex }}
+                        />
+                        <div 
+                          className="absolute inset-0 pointer-events-none transition-all duration-500 opacity-40"
+                          style={{
+                            background: `radial-gradient(circle at 50% 115%, ${modalActiveCw.hex} 0%, transparent 65%)`
+                          }}
+                        />
+                      </>
+                    )}
+                    <div className="absolute inset-0 pointer-events-none bg-gradient-to-t from-black/75 via-transparent to-transparent opacity-60" />
 
-                <p className="text-xs text-slate-600 leading-relaxed font-normal">
-                  {modalProduct.description}
-                </p>
-
-                <div className="flex items-baseline space-x-2 pt-2">
-                  <span className="text-2xl font-black text-slate-900">
-                    ₦{modalProduct.priceNaira.toLocaleString()}
-                  </span>
-                  {modalProduct.originalPriceNaira && (
-                    <span className="text-sm text-slate-400 line-through">
-                      ₦{modalProduct.originalPriceNaira.toLocaleString()}
+                    <span className="absolute top-2 left-2 bg-black/80 backdrop-blur-xs text-white text-[9px] font-black px-2 py-0.5 rounded border border-white/10">
+                      {modalProduct.brand || 'Simeon Fitness'}
                     </span>
-                  )}
-                </div>
 
-                <div className="p-2.5 rounded-xl bg-orange-50 border border-orange-200 text-[11px] text-orange-950 space-y-0.5">
-                  <span className="font-bold block">Model Posture & Logo Insignia:</span>
-                  <p className="text-slate-700">
-                    {modalProduct.modelPosture} • Custom Logo: {modalProduct.brandLogoPlacement}
-                  </p>
+                    {/* Tap photo to cycle color chip */}
+                    <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between bg-black/85 backdrop-blur-md px-2.5 py-1 rounded-xl border border-white/15 text-white text-[10px] font-bold">
+                      <div className="flex items-center space-x-1.5 truncate">
+                        <span 
+                          className="w-2.5 h-2.5 rounded-full border border-white/60 shrink-0" 
+                          style={{ backgroundColor: modalActiveCw?.hex || '#ea580c' }} 
+                        />
+                        <span className="truncate text-amber-200">{modalActiveCw?.name}</span>
+                      </div>
+                      <span className="text-[9px] text-orange-400 font-mono shrink-0 pl-1">TAP PHOTO ↻</span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 flex-1">
+                    <div className="flex items-center space-x-2">
+                      <span className="text-xs font-black uppercase text-orange-600 tracking-wider">
+                        {modalProduct.categoryLabel}
+                      </span>
+                      <span className="text-slate-400">•</span>
+                      <span className="text-xs text-slate-600 font-bold">{modalProduct.gender}</span>
+                    </div>
+
+                    <h3 className="text-2xl font-black text-slate-900 leading-tight">
+                      {modalProduct.name}
+                    </h3>
+
+                    <p className="text-xs text-slate-600 leading-relaxed font-normal">
+                      {modalProduct.description}
+                    </p>
+
+                    <div className="flex items-baseline space-x-2 pt-2">
+                      <span className="text-2xl font-black text-slate-900">
+                        ₦{modalProduct.priceNaira.toLocaleString()}
+                      </span>
+                      {modalProduct.originalPriceNaira && (
+                        <span className="text-sm text-slate-400 line-through">
+                          ₦{modalProduct.originalPriceNaira.toLocaleString()}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="p-2.5 rounded-xl bg-orange-50 border border-orange-200 text-[11px] text-orange-950 space-y-0.5">
+                      <span className="font-bold block">Model Posture & Logo Insignia:</span>
+                      <p className="text-slate-700">
+                        {modalProduct.modelPosture} • Custom Logo: {modalProduct.brandLogoPlacement}
+                      </p>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
+              );
+            })()}
 
             {/* Colorway Selection */}
             <div className="space-y-2">
@@ -848,32 +981,29 @@ export function SimeonFitnessStoreView({ onToast }: SimeonFitnessStoreViewProps)
                     </div>
                   </div>
 
-                  {/* Official OPay Channel Badge */}
-                  <div className="bg-slate-900 text-white rounded-2xl p-3.5 space-y-1.5 text-xs font-mono">
-                    <div className="flex items-center justify-between text-[10px] text-amber-400 font-bold uppercase">
-                      <span>Official OPay Destination</span>
-                      <span>Verified Coach Channel</span>
+                  {/* OPay Direct Payment Gateway Redirect */}
+                  <div className="bg-gradient-to-r from-orange-600 to-amber-600 text-white rounded-2xl p-4 space-y-2.5 shadow-lg">
+                    <div className="flex items-center justify-between text-xs font-black uppercase tracking-wider">
+                      <span className="flex items-center">
+                        <ShieldCheck className="w-4 h-4 mr-1.5 text-white" />
+                        OPay Direct Payment Gateway
+                      </span>
+                      <span className="bg-black/20 px-2.5 py-0.5 rounded-full text-[10px]">Secure App Redirect</span>
                     </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-400">Account:</span>
-                      <div className="flex items-center space-x-1.5">
-                        <span className="text-amber-400 font-black">649 987 2987</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard.writeText('6499872987');
-                            onToast('OPay Account copied!');
-                          }}
-                          className="p-1 rounded bg-white/10 text-slate-300"
-                        >
-                          <Copy className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-400">Name:</span>
-                      <span className="text-white font-bold text-[11px]">SIMEON SELUMUN AONDOAVER</span>
-                    </div>
+                    <p className="text-[11px] text-orange-100 font-normal leading-relaxed">
+                      Click below to launch your OPay mobile app or secure payment portal to make instant payment directly to Coach Simeon.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        window.open('https://opayweb.com', '_blank');
+                        onToast('Redirecting to OPay Mobile App Gateway...');
+                      }}
+                      className="w-full py-3.5 rounded-xl bg-black hover:bg-slate-900 text-orange-400 font-black text-xs uppercase tracking-wider transition-all shadow-xl flex items-center justify-center space-x-2 cursor-pointer border border-white/20"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      <span>Open OPay App / Direct Pay Gateway</span>
+                    </button>
                   </div>
 
                   {/* Paystack Pay Button */}
@@ -935,8 +1065,8 @@ export function SimeonFitnessStoreView({ onToast }: SimeonFitnessStoreViewProps)
                 <span className="font-bold text-emerald-600">₦{paymentSuccessData.amount.toLocaleString()}</span>
               </div>
               <div className="flex justify-between text-slate-600">
-                <span>OPay Credit:</span>
-                <span className="font-bold text-slate-800">649 987 2987 (OPay)</span>
+                <span>Payment Method:</span>
+                <span className="font-bold text-slate-800">OPay Direct Gateway Verified</span>
               </div>
               <div className="flex justify-between text-slate-600">
                 <span>Admin Email Alert:</span>

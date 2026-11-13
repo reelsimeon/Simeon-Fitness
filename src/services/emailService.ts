@@ -820,7 +820,7 @@ export function buildPaymentVerifiedAdminEmail(details: {
           <div class="opay-box">
             <div class="opay-title">Verified OPay Credit Channel:</div>
             <div class="opay-detail">Bank: OPay (Digital Services)</div>
-            <div class="opay-detail">Account: <strong>649 987 2987</strong></div>
+            <div class="opay-detail">Gateway: <strong>OPay Direct Gateway Verified</strong></div>
             <div class="opay-detail">Account Name: <strong>SIMEON SELUMUN AONDOAVER</strong></div>
           </div>
 

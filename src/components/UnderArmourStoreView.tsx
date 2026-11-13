@@ -551,14 +551,14 @@ export function UnderArmourStoreView({ onToast }: UnderArmourStoreViewProps) {
                     <span>Send Order via WhatsApp to Coach Simeon</span>
                   </button>
 
-                  <div className="p-3 rounded-2xl bg-orange-50 border border-orange-200 text-slate-800 text-[11px] space-y-1">
-                    <span className="font-extrabold text-orange-950 block">Bank / OPay Transfer Option:</span>
-                    <p className="font-mono">
-                      OPay: <strong>649 987 2987</strong> (SIMEON SELUMUN AONDOAVER)
-                    </p>
-                    <span className="text-[10px] text-slate-500 block">
-                      Transfer proof can be sent directly to Coach Simeon on WhatsApp or Telegram (@reelsimeon).
+                  <div className="p-3.5 rounded-2xl bg-orange-50 border border-orange-200 text-slate-800 text-[11px] space-y-1.5">
+                    <span className="font-extrabold text-orange-950 block flex items-center">
+                      <ShieldCheck className="w-3.5 h-3.5 mr-1 text-orange-600" />
+                      OPay Direct Payment Gateway Option:
                     </span>
+                    <p className="text-slate-700 font-medium">
+                      Complete payment securely via OPay App Direct Gateway or send transfer confirmation directly to Coach Simeon on WhatsApp.
+                    </p>
                   </div>
                 </div>
               </div>

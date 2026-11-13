@@ -953,55 +953,34 @@ export function PremiumMembershipView({
                   </div>
                 </div>
 
-                {/* Direct Bank Transfer Details (OPay) */}
+                {/* OPay Direct Payment Gateway Redirect */}
                 {paymentMethod === 'opay_transfer' ? (
-                  <div className="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 space-y-3 shadow-inner">
+                  <div className="bg-gradient-to-r from-orange-600 to-amber-600 text-white rounded-2xl p-5 space-y-3 shadow-lg">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wider">
-                        Official Nigerian Payment Account
+                      <span className="text-xs font-black uppercase tracking-wider flex items-center">
+                        <ShieldCheck className="w-4 h-4 mr-1.5 text-white" />
+                        OPay Direct Payment Gateway
                       </span>
-                      <span className="text-[10px] bg-white/10 px-2 py-0.5 rounded-full text-slate-300">
-                        OPay Digital Services
+                      <span className="text-[10px] bg-black/20 px-2.5 py-0.5 rounded-full text-white font-bold">
+                        Secure App Redirect
                       </span>
                     </div>
 
-                    <div className="space-y-2 border-t border-white/10 pt-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs text-slate-400">Bank Name:</span>
-                        <span className="text-sm font-bold text-white">OPay</span>
-                      </div>
+                    <p className="text-xs text-orange-100 leading-relaxed font-normal">
+                      Click below to launch your OPay mobile app or secure payment portal to make instant payment directly to Coach Simeon.
+                    </p>
 
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs text-slate-400">Account Number:</span>
-                        <div className="flex items-center space-x-2">
-                          <span className="text-base font-black text-amber-400 font-mono tracking-wider">
-                            649 987 2987
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              navigator.clipboard.writeText('6499872987');
-                              onToast('Account Number 6499872987 copied!');
-                            }}
-                            className="p-1 rounded-md bg-white/10 hover:bg-white/20 text-slate-300"
-                            title="Copy Account Number"
-                          >
-                            <Copy className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs text-slate-400">Account Name:</span>
-                        <span className="text-xs font-bold text-slate-200">
-                          SIMEON SELUMUN AONDOAVER
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="text-[11px] text-slate-400 bg-white/5 p-2.5 rounded-xl border border-white/10">
-                      💡 Transfer <strong>₦{selectedPlan.priceNaira.toLocaleString()}</strong> to the OPay account above, then click below to activate your pass and confirm with Coach Simeon on WhatsApp.
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        window.open('https://opayweb.com', '_blank');
+                        onToast('Redirecting to OPay Mobile App Gateway...');
+                      }}
+                      className="w-full py-3.5 rounded-xl bg-black hover:bg-slate-900 text-orange-400 font-black text-xs uppercase tracking-wider transition-all shadow-xl flex items-center justify-center space-x-2 cursor-pointer border border-white/20"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      <span>Open OPay App / Direct Pay Gateway</span>
+                    </button>
                   </div>
                 ) : (
                   /* Simulated Card Interface */
@@ -1092,7 +1071,7 @@ export function PremiumMembershipView({
                   </div>
                   <div className="flex justify-between text-slate-500">
                     <span>Payment Channel:</span>
-                    <span className="font-bold text-slate-900">OPay (649 987 2987)</span>
+                    <span className="font-bold text-slate-900">OPay Direct Gateway</span>
                   </div>
                   <div className="flex justify-between text-slate-500">
                     <span>Verification:</span>
