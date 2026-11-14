@@ -281,7 +281,7 @@ export function SignUpModal({
               </div>
 
               <div className="pt-2 border-t border-white/20 flex items-center justify-between text-xs font-semibold text-orange-100">
-                <span>Under Armour Athlete</span>
+                <span>Simeon Fitness Athlete</span>
                 <span className="flex items-center">
                   <BellRing className="w-3.5 h-3.5 mr-1" />
                   Daily AI Tips Active

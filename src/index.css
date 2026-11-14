@@ -5,18 +5,105 @@
   100% { transform: translateX(-100%); }
 }
 
+@keyframes simeonPass {
+  0% { transform: translate3d(100%, 0, 0); }
+  100% { transform: translate3d(-100%, 0, 0); }
+}
+
+@keyframes simeonDepthPass {
+  0% { transform: translate3d(-45%, 0, 0); opacity: 0.08; }
+  50% { transform: translate3d(15%, 0, 0); opacity: 0.16; }
+  100% { transform: translate3d(65%, 0, 0); opacity: 0.08; }
+}
+
+@keyframes glassSheen {
+  0% { transform: translate3d(-120%, 0, 0) skewX(-18deg); }
+  100% { transform: translate3d(220%, 0, 0) skewX(-18deg); }
+}
+
 .animate-marquee {
   display: inline-block;
   animation: marquee 25s linear infinite;
 }
 
+.animate-simeon-pass {
+  display: inline-flex;
+  white-space: nowrap;
+  will-change: transform;
+  animation: simeonPass 12s linear infinite;
+}
+
+.animate-simeon-pass:hover {
+  animation-play-state: paused;
+}
+
+.animate-simeon-depth {
+  will-change: transform, opacity;
+  animation: simeonDepthPass 14s ease-in-out infinite alternate;
+}
+
+.animate-glass-sheen {
+  will-change: transform;
+  animation: glassSheen 6.5s ease-in-out infinite;
+}
+
 .font-brand-display {
-  font-family: 'Outfit', sans-serif;
+  font-family: 'Syne', 'Outfit', sans-serif;
   letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.font-brand-kinetic {
+  font-family: 'Syne', 'Outfit', sans-serif;
+  letter-spacing: -0.025em;
 }
 
 .text-brand-glow {
-  text-shadow: 0 0 25px rgba(234, 88, 12, 0.4);
+  text-shadow: 0 4px 28px rgba(234, 88, 12, 0.35);
+}
+
+/* 2026 iPhone Clear Liquid Glass System */
+.liquid-glass {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.56) 100%);
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 12px 32px -12px rgba(15, 23, 42, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.liquid-glass-dark {
+  background: linear-gradient(155deg, rgba(15, 23, 42, 0.82) 0%, rgba(9, 9, 11, 0.74) 100%);
+  backdrop-filter: blur(26px) saturate(175%);
+  -webkit-backdrop-filter: blur(26px) saturate(175%);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow:
+    0 16px 40px -12px rgba(2, 6, 23, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+.liquid-glass-capsule {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.82) 0%, rgba(255, 247, 237, 0.68) 100%);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    0 16px 36px -10px rgba(15, 23, 42, 0.18),
+    0 4px 12px -4px rgba(234, 88, 12, 0.14),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.95);
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* Google Sign-In Button Styles */

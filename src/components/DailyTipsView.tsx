@@ -398,6 +398,13 @@ export function DailyTipsView({
           </div>
 
           <AnimatedFitnessModel
+            exerciseId={{
+              'Squat Form Mastery': 'lab-squat-mastery',
+              'Push-Up Cadence': 'lab-pushup-cadence',
+              'Bent-Over Row': 'lab-bentover-row',
+              'Overhead Press': 'lab-overhead-press',
+              'Core Plank': 'lab-core-plank'
+            }[selectedAnimatedExercise]}
             exerciseName={selectedAnimatedExercise}
             focusMuscles="Primary & Stabilizer Muscle Chains"
           />

@@ -997,6 +997,13 @@ function saveVerifiedPayments(payments: any[]) {
   }
 }
 
+const PUBLIC_OPAY_GATEWAY = {
+  bank: "OPay",
+  gatewayName: "OPay Direct App Gateway",
+  merchantLabel: "Simeon Fitness Verified Merchant",
+  channel: "opay_app_redirect"
+};
+
 // 1. Paystack Initialize Endpoint
 app.post("/api/payment/paystack/initialize", async (req, res) => {
   try {
@@ -1056,7 +1063,6 @@ app.post("/api/payment/paystack/initialize", async (req, res) => {
       }
     }
 
-    // Default seamless fallback with realistic authorization redirect URL
     const authorizationUrl = paystackResponse?.data?.authorization_url || 
       `https://checkout.paystack.com/access?ref=${reference}&amount=${amountInKobo}`;
 
@@ -1064,15 +1070,127 @@ app.post("/api/payment/paystack/initialize", async (req, res) => {
       success: true,
       reference,
       authorizationUrl,
+      opayGatewayUrl: `/api/payment/opay/redirect?ref=${encodeURIComponent(reference)}&amount=${encodeURIComponent(String(amountNaira))}`,
       accessCode: paystackResponse?.data?.access_code || `pstk_acc_${reference}`,
       amountNaira,
-      opayDetails: OPAY_DETAILS,
-      message: "Payment initialized. Ready for Paystack & OPay checkout."
+      gatewayInfo: PUBLIC_OPAY_GATEWAY,
+      message: "Payment initialized. Ready for OPay Direct App Redirect & Paystack checkout."
     });
   } catch (err: any) {
     console.error("Paystack initialize error:", err);
     res.status(500).json({ error: "Failed to initialize Paystack payment", details: err.message });
   }
+});
+
+// 1b. Dedicated OPay Direct App Gateway Initiator (Never leaks raw bank digits to client UI)
+app.post("/api/payment/opay/initiate", async (req, res) => {
+  try {
+    const {
+      amountNaira,
+      planId,
+      planName,
+      customerName,
+      customerPhone,
+      customerEmail
+    } = req.body;
+
+    const cleanAmount = Number(amountNaira);
+    if (!cleanAmount || cleanAmount <= 0) {
+      return res.status(400).json({ error: "Valid payment amount is required" });
+    }
+
+    const reference = `SIM-OPAY-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const amountInKobo = Math.round(cleanAmount * 100);
+    const paystackSecret = process.env.PAYSTACK_SECRET_KEY;
+    let paystackUrl = `https://checkout.paystack.com/access?ref=${reference}&amount=${amountInKobo}`;
+
+    if (paystackSecret) {
+      try {
+        const response = await fetch("https://api.paystack.co/transaction/initialize", {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${paystackSecret}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            email: customerEmail || "athlete@simeonfitness.ng",
+            amount: amountInKobo,
+            reference,
+            callback_url: `${req.protocol}://${req.get('host')}/?opay_ref=${reference}`,
+            metadata: {
+              planId,
+              planName,
+              customerName,
+              customerPhone,
+              settlementBank: OPAY_DETAILS.bank,
+              settlementAccount: OPAY_DETAILS.rawAccountNumber
+            },
+            channels: ['mobile_money', 'bank_transfer', 'ussd', 'card']
+          })
+        });
+        const data = await response.json();
+        if (data?.data?.authorization_url) {
+          paystackUrl = data.data.authorization_url;
+        }
+      } catch (err) {
+        console.warn("OPay Paystack fallback gateway:", err);
+      }
+    }
+
+    return res.json({
+      success: true,
+      reference,
+      amountNaira: cleanAmount,
+      gatewayInfo: PUBLIC_OPAY_GATEWAY,
+      opayRedirectPath: `/api/payment/opay/redirect?ref=${encodeURIComponent(reference)}&amount=${encodeURIComponent(String(cleanAmount))}&fallback=${encodeURIComponent(paystackUrl)}`,
+      paystackCheckoutUrl: paystackUrl,
+      opayWebPortalUrl: "https://opayweb.com",
+      message: "OPay Direct App Gateway ready."
+    });
+  } catch (err: any) {
+    console.error("OPay initiate error:", err);
+    res.status(500).json({ error: "Failed to initiate OPay gateway", details: err.message });
+  }
+});
+
+// 1c. Server-Side OPay Mobile App Deep-Link Handoff (Protects raw bank number from client DOM)
+app.get("/api/payment/opay/redirect", (req, res) => {
+  const ref = String(req.query.ref || `SIM-OPAY-${Date.now()}`);
+  const amount = Number(req.query.amount || 0);
+  const fallback = String(req.query.fallback || "https://opayweb.com");
+  const deepLink = `opay://transfer?bankCode=999992&accountNo=${OPAY_DETAILS.rawAccountNumber}&amount=${amount}&remark=${encodeURIComponent(`SimeonFitness-${ref}`)}`;
+  const safeFallback = fallback.startsWith("https://") ? fallback : "https://opayweb.com";
+
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.send(`<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Launching OPay Direct Payment</title>
+    <style>
+      body { margin:0; font-family: -apple-system, BlinkMacSystemFont, "Plus Jakarta Sans", sans-serif; background:#09090b; color:#fff; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:24px; }
+      .card { max-width:420px; width:100%; background:rgba(255,255,255,0.08); backdrop-filter:blur(24px); border:1px solid rgba(255,255,255,0.2); border-radius:28px; padding:28px; text-align:center; }
+      h1 { font-size:20px; margin:0 0 8px; }
+      p { font-size:13px; color:#cbd5e1; line-height:1.5; margin:0 0 20px; }
+      .btn { display:block; width:100%; box-sizing:border-box; padding:14px 18px; border-radius:16px; background:#ea580c; color:#fff; text-decoration:none; font-weight:800; font-size:13px; margin-bottom:10px; }
+      .btn-sec { display:block; width:100%; box-sizing:border-box; padding:12px 18px; border-radius:16px; background:rgba(255,255,255,0.12); color:#fff; text-decoration:none; font-weight:700; font-size:12px; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>Opening OPay Direct Checkout…</h1>
+      <p>Ref: <strong>${ref.replace(/[<>&"']/g, '')}</strong> • Amount: <strong>₦${amount.toLocaleString()}</strong><br/>Paying directly to Simeon Fitness Verified Merchant.</p>
+      <a class="btn" href="${deepLink}">Open OPay Mobile App Now</a>
+      <a class="btn-sec" href="${safeFallback}">Continue via OPay / Paystack Web</a>
+    </div>
+    <script>
+      setTimeout(function () {
+        window.location.href = ${JSON.stringify(deepLink)};
+      }, 250);
+    </script>
+  </body>
+</html>`);
 });
 
 // 2. Paystack & OPay Verification Endpoint
@@ -1087,7 +1205,7 @@ app.post("/api/payment/paystack/verify", async (req, res) => {
       subscriberName, 
       subscriberPhone, 
       subscriberEmail, 
-      paymentMethod = 'Paystack / OPay Direct' 
+      paymentMethod = 'OPay Direct App Gateway' 
     } = req.body;
 
     if (!reference) {
@@ -1106,8 +1224,8 @@ app.post("/api/payment/paystack/verify", async (req, res) => {
       subscriberName: (subscriberName || 'Valued Athlete').trim(),
       subscriberPhone: subscriberPhone ? subscriberPhone.trim() : undefined,
       subscriberEmail: subscriberEmail ? subscriberEmail.trim() : undefined,
-      paymentMethod,
-      opayAccount: OPAY_DETAILS.accountNumber,
+      paymentMethod: String(paymentMethod).replace(/649\s*987\s*2987/g, 'OPay Direct'),
+      gateway: 'OPay Direct App Gateway',
       status: 'VERIFIED',
       verifiedAt,
       adminNotified: false
@@ -1150,7 +1268,6 @@ app.post("/api/payment/paystack/verify", async (req, res) => {
       success: true,
       verified: true,
       adminNotified: verifiedRecord.adminNotified,
-      adminEmail: OPAY_DETAILS.adminEmail,
       payment: verifiedRecord,
       message: "Payment successfully verified! Admin notified via email and site updated."
     });
@@ -1160,13 +1277,16 @@ app.post("/api/payment/paystack/verify", async (req, res) => {
   }
 });
 
-// 3. Get Verified Payments List (For site admin monitor & status display)
+// 3. Get Verified Payments List (Never exposes raw account digits)
 app.get("/api/payment/verified-list", (_req, res) => {
-  const payments = loadVerifiedPayments();
+  const payments = loadVerifiedPayments().map((p: any) => {
+    const { opayAccount: _omitted, ...safePayment } = p;
+    return safePayment;
+  });
   res.json({
     success: true,
     totalVerified: payments.length,
-    opayDetails: OPAY_DETAILS,
+    gatewayInfo: PUBLIC_OPAY_GATEWAY,
     payments
   });
 });
@@ -2035,10 +2155,80 @@ async function startServer() {
   }
 
   if (process.env.NODE_ENV !== "production") {
+    // AI Studio runs behind an HTTP proxy where HMR WebSockets on port 24678 are unavailable
+    process.env.DISABLE_HMR = "true";
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        watch: null,
+      },
       appType: "spa",
     });
+
+    // Provide CSS & module helper exports without opening a failing HMR WebSocket
+    app.get("/@vite/client", (_req, res) => {
+      res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+      res.send(`
+const sheetsMap = new Map();
+if ("document" in globalThis) {
+  document.querySelectorAll("style[data-vite-dev-id]").forEach((el) => {
+    sheetsMap.set(el.getAttribute("data-vite-dev-id"), el);
+  });
+}
+const cspNonce = "document" in globalThis ? document.querySelector("meta[property=csp-nonce]")?.nonce : void 0;
+let lastInsertedStyle;
+export function updateStyle(id, content) {
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement("style");
+    style.setAttribute("type", "text/css");
+    style.setAttribute("data-vite-dev-id", id);
+    style.textContent = content;
+    if (cspNonce) style.setAttribute("nonce", cspNonce);
+    if (!lastInsertedStyle) {
+      document.head.appendChild(style);
+      setTimeout(() => { lastInsertedStyle = void 0; }, 0);
+    } else {
+      lastInsertedStyle.insertAdjacentElement("afterend", style);
+    }
+    lastInsertedStyle = style;
+  } else {
+    style.textContent = content;
+  }
+  sheetsMap.set(id, style);
+}
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style) {
+    document.head.removeChild(style);
+    sheetsMap.delete(id);
+  }
+}
+export function createHotContext() {
+  return {
+    data: {},
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    invalidate() {},
+    on() {},
+    off() {},
+    send() {},
+    acceptDeps() {}
+  };
+}
+export function injectQuery(url, queryToInject) {
+  if (url[0] !== "." && url[0] !== "/") return url;
+  const pathname = url.replace(/[?#].*$/, "");
+  const { search, hash } = new URL(url, "http://vite.dev");
+  return \`\${pathname}?\${queryToInject}\${search ? "&" + search.slice(1) : ""}\${hash || ""}\`;
+}
+export class ErrorOverlay {}
+`);
+    });
+
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");

@@ -144,6 +144,12 @@ export function PremiumMembershipView({
   const [cardCvv, setCardCvv] = useState('412');
   const [isProcessing, setIsProcessing] = useState(false);
   const [checkoutStep, setCheckoutStep] = useState<'details' | 'processing' | 'success'>('details');
+  const [opayGatewaySession, setOpayGatewaySession] = useState<{
+    reference: string;
+    opayRedirectPath: string;
+    paystackCheckoutUrl: string;
+  } | null>(null);
+  const [isLaunchingOpay, setIsLaunchingOpay] = useState(false);
 
   // AI Tip & Dispatcher State
   const [todayVipTip, setTodayVipTip] = useState<AIVipTip | null>(null);
@@ -221,7 +227,7 @@ export function PremiumMembershipView({
           subscriberPhone: subscriberPhone.trim(),
           subscriberEmail: subscriberEmail.trim(),
           paymentMethod: paymentMethod === 'opay_transfer' 
-            ? 'Paystack / OPay Direct (6499872987)' 
+            ? 'OPay Direct App Gateway' 
             : 'Paystack Card & USSD'
         })
       });
@@ -702,7 +708,7 @@ export function PremiumMembershipView({
             Choose Your Coaching Tier
           </h3>
           <p className="text-sm text-slate-600">
-            Pay safely via direct OPay bank transfer or simulated instant card payment.
+            Pay securely via OPay Direct App Gateway or instant card checkout.
           </p>
         </div>
 
@@ -930,8 +936,8 @@ export function PremiumMembershipView({
                     >
                       <Building className={`w-5 h-5 ${paymentMethod === 'opay_transfer' ? 'text-emerald-600' : 'text-slate-400'}`} />
                       <div>
-                        <span className="text-xs font-bold block text-slate-900">Direct Bank Transfer</span>
-                        <span className="text-[10px] text-slate-500">OPay Account</span>
+                        <span className="text-xs font-bold block text-slate-900">OPay App Gateway</span>
+                        <span className="text-[10px] text-slate-500">Direct App Redirect</span>
                       </div>
                     </button>
 
@@ -947,40 +953,82 @@ export function PremiumMembershipView({
                       <CreditCard className={`w-5 h-5 ${paymentMethod === 'instant_card_sim' ? 'text-emerald-600' : 'text-slate-400'}`} />
                       <div>
                         <span className="text-xs font-bold block text-slate-900">Instant Debit Card</span>
-                        <span className="text-[10px] text-slate-500">Paystack / USSD Sim</span>
+                        <span className="text-[10px] text-slate-500">Paystack / USSD</span>
                       </div>
                     </button>
                   </div>
                 </div>
 
-                {/* OPay Direct Payment Gateway Redirect */}
+                {/* OPay Direct Payment Gateway Redirect (Bank details kept strictly private on server) */}
                 {paymentMethod === 'opay_transfer' ? (
                   <div className="bg-gradient-to-r from-orange-600 to-amber-600 text-white rounded-2xl p-5 space-y-3 shadow-lg">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-black uppercase tracking-wider flex items-center">
-                        <ShieldCheck className="w-4 h-4 mr-1.5 text-white" />
-                        OPay Direct Payment Gateway
+                        <ShieldCheck className="w-4 h-4 mr-1.5 text-white shrink-0" />
+                        OPay Direct App Gateway
                       </span>
-                      <span className="text-[10px] bg-black/20 px-2.5 py-0.5 rounded-full text-white font-bold">
-                        Secure App Redirect
+                      <span className="text-[10px] bg-black/25 px-2.5 py-0.5 rounded-full text-white font-bold whitespace-nowrap">
+                        Private Merchant Link
                       </span>
                     </div>
 
                     <p className="text-xs text-orange-100 leading-relaxed font-normal">
-                      Click below to launch your OPay mobile app or secure payment portal to make instant payment directly to Coach Simeon.
+                      Launch your OPay app directly to pay Coach Simeon's verified merchant gateway with pre-filled amount—no manual account typing required.
                     </p>
 
                     <button
                       type="button"
-                      onClick={() => {
-                        window.open('https://opayweb.com', '_blank');
-                        onToast('Redirecting to OPay Mobile App Gateway...');
+                      disabled={isLaunchingOpay}
+                      onClick={async () => {
+                        setIsLaunchingOpay(true);
+                        try {
+                          const res = await fetch('/api/payment/opay/initiate', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                              amountNaira: selectedPlan.priceNaira,
+                              planId: selectedPlan.id,
+                              planName: selectedPlan.name,
+                              customerName: subscriberName.trim(),
+                              customerPhone: subscriberPhone.trim(),
+                              customerEmail: subscriberEmail.trim()
+                            })
+                          });
+                          const data = await res.json();
+                          if (data?.opayRedirectPath) {
+                            setOpayGatewaySession({
+                              reference: data.reference,
+                              opayRedirectPath: data.opayRedirectPath,
+                              paystackCheckoutUrl: data.paystackCheckoutUrl
+                            });
+                            onToast('OPay Gateway ready — opening OPay app handoff!');
+                            window.location.assign(data.opayRedirectPath);
+                          }
+                        } catch {
+                          onToast('Use the web checkout button below if OPay app did not open.');
+                        } finally {
+                          setIsLaunchingOpay(false);
+                        }
                       }}
-                      className="w-full py-3.5 rounded-xl bg-black hover:bg-slate-900 text-orange-400 font-black text-xs uppercase tracking-wider transition-all shadow-xl flex items-center justify-center space-x-2 cursor-pointer border border-white/20"
+                      className="w-full py-3.5 rounded-xl bg-slate-950 hover:bg-black text-orange-400 font-black text-xs uppercase tracking-wider transition-all shadow-xl flex items-center justify-center space-x-2 cursor-pointer border border-white/20 disabled:opacity-60"
                     >
                       <ExternalLink className="w-4 h-4" />
-                      <span>Open OPay App / Direct Pay Gateway</span>
+                      <span>{isLaunchingOpay ? 'Preparing OPay Gateway…' : 'Open OPay App & Pay Directly'}</span>
                     </button>
+
+                    {opayGatewaySession && (
+                      <div className="pt-1 flex items-center justify-between gap-2 text-[11px] text-amber-100">
+                        <span className="font-mono truncate">Ref: {opayGatewaySession.reference}</span>
+                        <a
+                          href={opayGatewaySession.paystackCheckoutUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="underline font-bold text-white whitespace-nowrap"
+                        >
+                          Web Fallback ↗
+                        </a>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   /* Simulated Card Interface */

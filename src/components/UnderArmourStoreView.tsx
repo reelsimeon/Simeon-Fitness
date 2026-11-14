@@ -72,23 +72,19 @@ export function UnderArmourStoreView({ onToast }: UnderArmourStoreViewProps) {
     onToast(`Added ${product.name} (${size}, ${color}) to your Gear Bag!`);
   };
 
-  const handleModalOrderWhatsApp = () => {
-    if (!modalProduct) return;
-    const text = `*SIMEON FITNESS PRO UNDER ARMOUR ORDER*%0A%0A*Item:* ${modalProduct.name}%0A*Size:* ${modalSelectedSize}%0A*Color:* ${modalSelectedColor}%0A*Price:* ₦${modalProduct.priceNaira.toLocaleString()}%0A%0AHello Coach Simeon, I selected this from your Simeon Fitness Under Armour collection. Please confirm stock and delivery to my address!`;
-    const url = `https://wa.me/2349033333333?text=${text}`;
-    window.open(url, '_blank');
-    onToast('Opening WhatsApp with pre-filled Under Armour order!');
-  };
+  const modalWhatsappUrl = (() => {
+    if (!modalProduct) return 'https://wa.me/2349033333333';
+    const text = `*SIMEON FITNESS PRO APPAREL ORDER*%0A%0A*Item:* ${modalProduct.name}%0A*Size:* ${modalSelectedSize}%0A*Color:* ${modalSelectedColor}%0A*Price:* ₦${modalProduct.priceNaira.toLocaleString()}%0A%0AHello Coach Simeon, I selected this from your Simeon Fitness collection. Please confirm stock and delivery to my address!`;
+    return `https://wa.me/2349033333333?text=${text}`;
+  })();
 
-  const handleCartOrderWhatsApp = () => {
-    if (cart.length === 0) return;
+  const cartWhatsappUrl = (() => {
+    if (cart.length === 0) return 'https://wa.me/2349033333333';
     const itemsList = cart.map(i => `• ${i.product.name} (Size: ${i.selectedSize}, Color: ${i.selectedColor}, Qty: ${i.quantity}) - ₦${(i.product.priceNaira * i.quantity).toLocaleString()}`).join('%0A');
     const total = cart.reduce((sum, i) => sum + (i.product.priceNaira * i.quantity), 0);
-    const text = `*SIMEON FITNESS PRO GEAR BAG ORDER*%0A%0A*Items Selected:*%0A${itemsList}%0A%0A*Grand Total:* ₦${total.toLocaleString()}%0A%0AHello Coach Simeon, I have finalized my Under Armour outfit & shoes order. Please guide me on payment confirmation and courier delivery.`;
-    const url = `https://wa.me/2349033333333?text=${text}`;
-    window.open(url, '_blank');
-    onToast('Opening WhatsApp order with Coach Simeon!');
-  };
+    const text = `*SIMEON FITNESS PRO GEAR BAG ORDER*%0A%0A*Items Selected:*%0A${itemsList}%0A%0A*Grand Total:* ₦${total.toLocaleString()}%0A%0AHello Coach Simeon, I have finalized my Simeon Fitness outfit & shoes order. Please guide me on OPay Direct Gateway checkout and courier delivery.`;
+    return `https://wa.me/2349033333333?text=${text}`;
+  })();
 
   const cartTotalNaira = cart.reduce((sum, item) => sum + (item.product.priceNaira * item.quantity), 0);
 
@@ -437,13 +433,16 @@ export function UnderArmourStoreView({ onToast }: UnderArmourStoreViewProps) {
                 <span>Add to Gear Bag</span>
               </button>
 
-              <button
-                onClick={handleModalOrderWhatsApp}
+              <a
+                href={modalWhatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => onToast('Opening WhatsApp with pre-filled order!')}
                 className="w-full sm:flex-1 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs uppercase tracking-wider transition-all shadow-lg shadow-emerald-600/30 cursor-pointer flex items-center justify-center space-x-2"
               >
                 <MessageCircle className="w-4 h-4 fill-white" />
                 <span>Order on WhatsApp (Coach Simeon)</span>
-              </button>
+              </a>
             </div>
 
           </div>
@@ -543,13 +542,16 @@ export function UnderArmourStoreView({ onToast }: UnderArmourStoreViewProps) {
                 </div>
 
                 <div className="space-y-2">
-                  <button
-                    onClick={handleCartOrderWhatsApp}
+                  <a
+                    href={cartWhatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => onToast('Opening WhatsApp order with Coach Simeon!')}
                     className="w-full py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs uppercase tracking-wider transition-all shadow-lg shadow-emerald-600/30 cursor-pointer flex items-center justify-center space-x-2"
                   >
                     <MessageCircle className="w-4 h-4 fill-white" />
                     <span>Send Order via WhatsApp to Coach Simeon</span>
-                  </button>
+                  </a>
 
                   <div className="p-3.5 rounded-2xl bg-orange-50 border border-orange-200 text-slate-800 text-[11px] space-y-1.5">
                     <span className="font-extrabold text-orange-950 block flex items-center">

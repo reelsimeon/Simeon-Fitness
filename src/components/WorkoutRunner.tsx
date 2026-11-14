@@ -190,13 +190,13 @@ export function WorkoutRunner({ onWorkoutComplete, soundEnabled, onToggleSound }
         </div>
 
         {/* Workout Player Stage Card */}
-        <div className={`p-6 sm:p-9 rounded-[36px] border transition-all duration-300 text-center shadow-xl ${
+        <div className={`p-5 sm:p-8 rounded-[34px] transition-all duration-300 text-center ${
           isResting 
-            ? 'bg-orange-50/90 border-orange-200 ring-2 ring-orange-400/20' 
-            : 'bg-white border-emerald-100'
+            ? 'liquid-glass ring-2 ring-orange-400/40' 
+            : 'liquid-glass'
         }`}>
           {/* Phase Badge */}
-          <div className="inline-flex items-center px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-wider mb-4">
+          <div className="inline-flex items-center px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-wider mb-3">
             {isResting ? (
               <span className="bg-orange-100 text-orange-900 px-4 py-1.5 rounded-full flex items-center border border-orange-200">
                 <RotateCcw className="w-3.5 h-3.5 mr-1.5 animate-spin" />
@@ -211,7 +211,7 @@ export function WorkoutRunner({ onWorkoutComplete, soundEnabled, onToggleSound }
           </div>
 
           {/* Big Countdown Timer */}
-          <div className="my-6">
+          <div className="my-4">
             <div className={`text-6xl sm:text-8xl font-black tracking-tight tabular-nums transition-all ${
               isResting ? 'text-orange-600' : 'text-slate-900'
             }`}>
@@ -223,21 +223,24 @@ export function WorkoutRunner({ onWorkoutComplete, soundEnabled, onToggleSound }
             </span>
           </div>
 
-          {/* Current Exercise Details & Animated Model */}
+          {/* Current Exercise Details & Unique Humanlike SF Model Video */}
           {currentExercise && (
             <div className="max-w-md mx-auto mb-8 text-left space-y-3">
               <AnimatedFitnessModel
+                exerciseId={currentExercise.id}
                 exerciseName={currentExercise.name}
                 focusMuscles={currentExercise.focusArea}
+                instructions={currentExercise.instructions}
+                tip={currentExercise.tip}
                 compact
               />
 
-              <div className="p-5 rounded-2xl bg-emerald-50/60 border border-emerald-100">
-                <div className="flex items-center justify-between mb-2">
+              <div className="p-4 rounded-2xl bg-white/80 border border-white">
+                <div className="flex items-center justify-between mb-2 gap-2">
                   <h3 className="text-lg font-black text-slate-900">
                     {currentExercise.name}
                   </h3>
-                  <span className="text-[11px] px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 font-bold">
+                  <span className="text-[11px] px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 font-bold whitespace-nowrap">
                     {currentExercise.focusArea}
                   </span>
                 </div>
@@ -420,10 +423,13 @@ export function WorkoutRunner({ onWorkoutComplete, soundEnabled, onToggleSound }
               {previewExercise.name}
             </h3>
 
-            {/* Video Animated Model inside modal */}
+            {/* Unique SF Model Video inside modal */}
             <AnimatedFitnessModel
+              exerciseId={previewExercise.id}
               exerciseName={previewExercise.name}
               focusMuscles={previewExercise.focusArea}
+              instructions={previewExercise.instructions}
+              tip={previewExercise.tip}
               compact
             />
 

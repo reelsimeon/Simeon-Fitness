@@ -75,7 +75,7 @@ export function SocialContactBar({
         className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-30 max-w-lg w-[94%] bg-white/95 backdrop-blur-md px-4 py-2.5 rounded-2xl shadow-xl border border-emerald-200 flex items-center justify-between gap-2 ${className}`}
       >
         <div className="flex items-center space-x-2 shrink-0">
-          <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+          <div className="w-2 h-2 rounded-full bg-emerald-500" />
           <span className="text-xs font-black text-slate-800 tracking-tight hidden sm:inline">
             Connect with Coach Simeon:
           </span>
