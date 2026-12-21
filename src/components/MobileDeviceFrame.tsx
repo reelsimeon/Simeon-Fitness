@@ -1,4 +1,4 @@
-import { useState, useEffect, ReactNode } from 'react';
+import { useState, useEffect, useRef, ReactNode } from 'react';
 import {
   Smartphone,
   Wifi,
@@ -13,15 +13,18 @@ export type DeviceFinish = 'liquid_glass' | 'titanium' | 'orange';
 
 interface MobileDeviceFrameProps {
   children: ReactNode;
+  pinnedHeader?: ReactNode;
   activeTabTitle?: string;
 }
 
-export function MobileDeviceFrame({ children }: MobileDeviceFrameProps) {
+export function MobileDeviceFrame({ children, pinnedHeader }: MobileDeviceFrameProps) {
   const [deviceMode, setDeviceMode] = useState<DeviceMode>('iphone');
   const [deviceFinish, setDeviceFinish] = useState<DeviceFinish>('liquid_glass');
   const [zoomLevel, setZoomLevel] = useState<number>(100);
   const [currentTime, setCurrentTime] = useState<string>('9:41');
   const [isRealMobile, setIsRealMobile] = useState<boolean>(false);
+  const [pinnedHeight, setPinnedHeight] = useState<number>(126);
+  const pinnedHeaderRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const updateClock = () => {
@@ -48,6 +51,25 @@ export function MobileDeviceFrame({ children }: MobileDeviceFrameProps) {
     return () => window.removeEventListener('resize', checkScreen);
   }, []);
 
+  // Measure fixed Layer 2 + Layer 3 stack height in fullscreen/mobile mode for exact responsive offset
+  useEffect(() => {
+    const el = pinnedHeaderRef.current;
+    if (!el || (deviceMode !== 'fullscreen' && !isRealMobile)) return;
+
+    const updateHeight = () => {
+      setPinnedHeight(el.getBoundingClientRect().height || 126);
+    };
+    updateHeight();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(updateHeight);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+    window.addEventListener('resize', updateHeight);
+    return () => window.removeEventListener('resize', updateHeight);
+  }, [deviceMode, isRealMobile, pinnedHeader]);
+
   const finishStyles: Record<DeviceFinish, { chassis: string; label: string }> = {
     liquid_glass: {
       chassis:
@@ -70,14 +92,17 @@ export function MobileDeviceFrame({ children }: MobileDeviceFrameProps) {
 
   // Fullscreen / Native iPhone Screen Mode
   if (deviceMode === 'fullscreen' || isRealMobile) {
+    const desktopBarOffset = !isRealMobile ? 44 : 0;
+
     return (
       <div className="min-h-screen flex flex-col bg-gradient-to-b from-orange-50 via-white to-amber-50/70 font-sans text-slate-900 antialiased relative overflow-x-hidden">
         {/* Ambient refractive liquid glass orbs */}
         <div className="fixed -top-24 -right-24 w-72 h-72 rounded-full bg-orange-400/20 blur-3xl pointer-events-none" />
         <div className="fixed top-1/3 -left-24 w-64 h-64 rounded-full bg-amber-300/20 blur-3xl pointer-events-none" />
 
+        {/* Desktop Full-App Mode Switcher Bar (Layer 1 equivalent on Desktop Fullscreen) */}
         {!isRealMobile && (
-          <div className="sticky top-0 z-50 liquid-glass-dark px-4 py-2 text-white flex items-center justify-between text-xs">
+          <div className="fixed top-0 left-0 right-0 z-50 h-11 liquid-glass-dark px-4 text-white flex items-center justify-between text-xs">
             <div className="flex items-center space-x-2">
               <span className="font-black text-orange-400 uppercase tracking-wide whitespace-nowrap">
                 Full App View
@@ -101,7 +126,26 @@ export function MobileDeviceFrame({ children }: MobileDeviceFrameProps) {
           </div>
         )}
 
-        <div className="flex-1 w-full max-w-5xl mx-auto flex flex-col relative pb-24">
+        {/* Permanently Fixed Layer 2 (Header) & Layer 3 (Animated SIMEON FITNESS Ribbon) */}
+        {pinnedHeader && (
+          <div
+            ref={pinnedHeaderRef}
+            style={{ top: `${desktopBarOffset}px` }}
+            className={`fixed left-0 right-0 z-40 bg-white/85 backdrop-blur-2xl border-b border-white/90 shadow-[0_10px_28px_-14px_rgba(15,23,42,0.18)] ${
+              isRealMobile ? 'pt-[env(safe-area-inset-top)]' : ''
+            }`}
+          >
+            <div className="w-full max-w-5xl mx-auto">
+              {pinnedHeader}
+            </div>
+          </div>
+        )}
+
+        {/* Scrollable Content Scrolls Cleanly Underneath Fixed Layer 2 & Layer 3 */}
+        <div
+          className="flex-1 w-full max-w-5xl mx-auto flex flex-col relative pb-24"
+          style={{ paddingTop: `${desktopBarOffset + (pinnedHeader ? pinnedHeight : 0)}px` }}
+        >
           <SimeonBrandBanner variant="mobile-compact" />
           {children}
         </div>
@@ -229,8 +273,8 @@ export function MobileDeviceFrame({ children }: MobileDeviceFrameProps) {
               }`}
               style={{ height: '860px' }}
             >
-              {/* iOS 26 Clear Liquid Status Bar */}
-              <div className="relative z-40 bg-white/70 backdrop-blur-2xl px-6 pt-3 pb-2 flex items-center justify-between select-none shrink-0 border-b border-white/80">
+              {/* Layer 1: iOS 26 Clear Liquid Status Bar */}
+              <div className="relative z-50 bg-white/85 backdrop-blur-2xl px-6 pt-3 pb-2 flex items-center justify-between select-none shrink-0 border-b border-white/80">
                 <div className="w-16">
                   <span className="text-xs font-black text-slate-900 tracking-tight tabular-nums">
                     {currentTime}
@@ -260,20 +304,25 @@ export function MobileDeviceFrame({ children }: MobileDeviceFrameProps) {
                 </div>
               </div>
 
-              {/* Scrollable Screen Body */}
+              {/* Layer 2 & Layer 3: Permanently Pinned Top Stack Directly Below Status Bar */}
+              {pinnedHeader && (
+                <div className="relative z-40 shrink-0 bg-white/85 backdrop-blur-2xl border-b border-white/90 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.14)]">
+                  {pinnedHeader}
+                </div>
+              )}
+
+              {/* Scrollable Screen Body (Scrolls Underneath Layers 1-3) */}
               <div className="flex-1 overflow-y-auto overscroll-contain scrollbar-none pb-24 relative">
                 {/* Ambient Behind-Glass Kinetic SIMEON FITNESS Layer */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none sticky top-1/2 -translate-y-1/2 h-0 overflow-visible z-0 flex items-center justify-center select-none"
+                  className="pointer-events-none sticky top-1/2 -translate-y-1/2 h-0 overflow-visible flex items-center justify-center select-none"
                 >
                   <span className="animate-simeon-depth font-brand-kinetic text-6xl font-extrabold uppercase tracking-tighter text-orange-500/[0.06] whitespace-nowrap -rotate-12">
                     SIMEON FITNESS
                   </span>
                 </div>
-                <div className="relative z-10">
-                  {children}
-                </div>
+                {children}
               </div>
 
               {/* Bottom iOS 26 Home Indicator */}

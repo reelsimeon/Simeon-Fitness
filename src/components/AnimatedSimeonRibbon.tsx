@@ -51,8 +51,8 @@ export function AnimatedSimeonRibbon({
   };
 
   return (
-    <div className="sticky top-[61px] z-20 px-3.5 sm:px-4 pt-2 pb-1.5 pointer-events-auto">
-      <div className="liquid-glass rounded-[22px] relative overflow-hidden border border-white/90 shadow-[0_10px_28px_-10px_rgba(234,88,12,0.24)]">
+    <div className="relative z-10 px-3.5 sm:px-4 pt-1.5 pb-2 pointer-events-auto">
+      <div className="liquid-glass rounded-[20px] relative overflow-hidden border border-white/90 shadow-[0_8px_24px_-10px_rgba(234,88,12,0.22)]">
         {/* Behind-to-End-Corner Ambient Watermark Layer */}
         <div
           aria-hidden="true"
@@ -113,9 +113,12 @@ export function AnimatedSimeonRibbon({
           </button>
         </div>
 
-        {/* Live Interactive Interface & Contact Drawer (Persistent Across All Views) */}
-        {isContactOpen && (
-          <div className="relative z-20 border-t border-white/80 bg-white/85 backdrop-blur-2xl p-3 space-y-2.5">
+        {/* Closing outer glass card before dropdown so dropdown isn't clipped by overflow-hidden */}
+      </div>
+
+      {/* Live Interactive Interface & Contact Drawer (Persistent Across All Views) */}
+      {isContactOpen && (
+        <div className="absolute left-3.5 right-3.5 top-full mt-1 z-50 rounded-2xl border border-white/90 bg-white/95 backdrop-blur-2xl p-3 space-y-2.5 shadow-[0_18px_40px_-10px_rgba(15,23,42,0.28)]">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <p className="text-[11px] font-black uppercase tracking-wider text-slate-900 font-brand-kinetic">
@@ -212,10 +215,9 @@ export function AnimatedSimeonRibbon({
                 <Crown className="w-3 h-3 text-amber-600" />
                 <span>OPay VIP</span>
               </button>
-            </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

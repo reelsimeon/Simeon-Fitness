@@ -23,7 +23,7 @@ export function MobileAppHeader({
   setActiveTab
 }: MobileAppHeaderProps) {
   return (
-    <header className="sticky top-0 z-30 bg-white/70 backdrop-blur-2xl border-b border-white/85 px-3.5 py-2 shadow-[0_6px_24px_-12px_rgba(15,23,42,0.12)]">
+    <header className="relative z-20 border-b border-slate-200/60 px-3.5 py-2">
       <div className="flex items-center justify-between gap-2 min-h-[44px]">
         {/* Brand Crest */}
         <button

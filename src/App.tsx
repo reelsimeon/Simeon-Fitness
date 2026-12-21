@@ -126,17 +126,8 @@ export default function App() {
     showToast(`Workout "${workoutName}" logged to today's streak! 💪`);
   };
 
-  return (
-    <MobileDeviceFrame activeTabTitle={activeTab}>
-      {/* Liquid Glass Toast Notification */}
-      {toastMessage && (
-        <div className="fixed top-14 left-4 right-4 z-50 px-4 py-2.5 rounded-2xl liquid-glass-dark text-white text-xs font-semibold flex items-center space-x-2">
-          <Sparkles className="w-4 h-4 text-orange-400 shrink-0" />
-          <span className="truncate">{toastMessage}</span>
-        </div>
-      )}
-
-      {/* 2026 Liquid Glass Mobile App Header */}
+  const topPinnedLayers = (
+    <>
       <MobileAppHeader
         memberProfile={memberProfile}
         streakCount={streakCount}
@@ -145,16 +136,26 @@ export default function App() {
         onOpenSignUp={() => setIsSignUpModalOpen(true)}
         setActiveTab={setActiveTab}
       />
-
-      {/* Persistent Animated SIMEON FITNESS Passing Ribbon (Clears Wassup Squad / VIP / 1d & Maintains Contact Across All Interfaces) */}
       <AnimatedSimeonRibbon
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         onToast={showToast}
       />
+    </>
+  );
+
+  return (
+    <MobileDeviceFrame activeTabTitle={activeTab} pinnedHeader={topPinnedLayers}>
+      {/* Liquid Glass Toast Notification (Positioned cleanly above bottom dock so Layers 2 & 3 stay unobstructed) */}
+      {toastMessage && (
+        <div className="fixed bottom-24 left-4 right-4 z-50 px-4 py-2.5 rounded-2xl liquid-glass-dark text-white text-xs font-semibold flex items-center space-x-2">
+          <Sparkles className="w-4 h-4 text-orange-400 shrink-0" />
+          <span className="truncate">{toastMessage}</span>
+        </div>
+      )}
 
       {/* Quick App Shortcut Chips */}
-      <div className="px-3.5 sm:px-4 pt-1 pb-1">
+      <div className="px-3.5 sm:px-4 pt-2 pb-1">
         <div className="flex items-center space-x-1.5 overflow-x-auto scrollbar-none py-1.5">
           <button
             onClick={() => setActiveTab('equipment')}
