@@ -16,9 +16,7 @@ import {
   X, 
   Plus, 
   Minus,
-  MessageCircle,
-  CreditCard,
-  Copy
+  MessageCircle
 } from 'lucide-react';
 import { UNDER_ARMOUR_PRODUCTS } from '../data/underArmourData';
 import { UnderArmourProduct, UnderArmourCategory, UnderArmourOrderItem } from '../types';
@@ -40,7 +38,6 @@ export function UnderArmourStoreView({ onToast }: UnderArmourStoreViewProps) {
   // Cart / Order Bag State
   const [cart, setCart] = useState<UnderArmourOrderItem[]>([]);
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
-  const [checkoutStep, setCheckoutStep] = useState<'review' | 'payment_details' | 'success'>('review');
 
   const filteredProducts = UNDER_ARMOUR_PRODUCTS.filter(item => {
     const matchesCat = selectedCategory === 'all' || item.category === selectedCategory;
@@ -82,7 +79,7 @@ export function UnderArmourStoreView({ onToast }: UnderArmourStoreViewProps) {
     if (cart.length === 0) return 'https://wa.me/2349033333333';
     const itemsList = cart.map(i => `• ${i.product.name} (Size: ${i.selectedSize}, Color: ${i.selectedColor}, Qty: ${i.quantity}) - ₦${(i.product.priceNaira * i.quantity).toLocaleString()}`).join('%0A');
     const total = cart.reduce((sum, i) => sum + (i.product.priceNaira * i.quantity), 0);
-    const text = `*SIMEON FITNESS PRO GEAR BAG ORDER*%0A%0A*Items Selected:*%0A${itemsList}%0A%0A*Grand Total:* ₦${total.toLocaleString()}%0A%0AHello Coach Simeon, I have finalized my Simeon Fitness outfit & shoes order. Please guide me on OPay Direct Gateway checkout and courier delivery.`;
+    const text = `*SIMEON FITNESS PRO GEAR BAG INQUIRY*%0A%0A*Items Selected:*%0A${itemsList}%0A%0A*Estimated Total:* ₦${total.toLocaleString()}%0A%0AHello Coach Simeon, I would like to reserve these Simeon Fitness items. Please confirm availability and delivery details on WhatsApp.`;
     return `https://wa.me/2349033333333?text=${text}`;
   })();
 
@@ -553,13 +550,13 @@ export function UnderArmourStoreView({ onToast }: UnderArmourStoreViewProps) {
                     <span>Send Order via WhatsApp to Coach Simeon</span>
                   </a>
 
-                  <div className="p-3.5 rounded-2xl bg-orange-50 border border-orange-200 text-slate-800 text-[11px] space-y-1.5">
-                    <span className="font-extrabold text-orange-950 block flex items-center">
-                      <ShieldCheck className="w-3.5 h-3.5 mr-1 text-orange-600" />
-                      OPay Direct Payment Gateway Option:
+                  <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-slate-800 text-[11px] space-y-1.5">
+                    <span className="font-extrabold text-emerald-900 flex items-center">
+                      <ShieldCheck className="w-3.5 h-3.5 mr-1 text-emerald-600" />
+                      Direct Order Inquiry
                     </span>
                     <p className="text-slate-700 font-medium">
-                      Complete payment securely via OPay App Direct Gateway or send transfer confirmation directly to Coach Simeon on WhatsApp.
+                      Send your gear selection directly to Coach Simeon on WhatsApp for sizing and availability.
                     </p>
                   </div>
                 </div>

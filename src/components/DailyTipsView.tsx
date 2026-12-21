@@ -1,10 +1,46 @@
 import { useState, useMemo } from 'react';
-import { Search, Sparkles, Shuffle, Bookmark, CheckCircle2, ShieldCheck, Dumbbell, Droplets, UtensilsCrossed, Moon, Brain } from 'lucide-react';
+import { Search, Sparkles, Shuffle, Bookmark, CheckCircle2, ShieldCheck, Dumbbell, Droplets, UtensilsCrossed, Moon, Brain, Quote, ChevronLeft, ChevronRight, Volume2 } from 'lucide-react';
 import { FitnessTip, TipCategory } from '../types';
 import { FITNESS_TIPS, CATEGORY_LABELS, DAILY_CHALLENGES } from '../data/tipsData';
 import { TipCard } from './TipCard';
 import { speakText, stopSpeaking } from '../utils/audioUtils';
 import { AnimatedFitnessModel } from './AnimatedFitnessModel';
+import { DailyFitnessGuideView } from './DailyFitnessGuideView';
+
+const DAILY_MOTIVATIONAL_QUOTES: { quote: string; focus: string }[] = [
+  {
+    quote: 'Discipline builds freedom. Show up on the days your mood says wait—that is where real strength is forged.',
+    focus: 'Consistency'
+  },
+  {
+    quote: 'You do not need a perfect week. You need one focused session today, one clean meal next, and steady water in between.',
+    focus: 'Daily Progress'
+  },
+  {
+    quote: 'Every controlled rep teaches your body to trust you. Slow the tempo, breathe with intent, and own the movement.',
+    focus: 'Form & Control'
+  },
+  {
+    quote: 'Your future physique is being built right now by the habits you repeat quietly when nobody is watching.',
+    focus: 'Self-Mastery'
+  },
+  {
+    quote: 'Energy follows action. Ten minutes of honest movement beats two hours of waiting for motivation.',
+    focus: 'Momentum'
+  },
+  {
+    quote: 'Respect your recovery as fiercely as your training. Muscles grow when discipline meets deep rest and proper fuel.',
+    focus: 'Recovery'
+  },
+  {
+    quote: 'Small upgrades compound fast: drink water first, eat whole food, move your spine, protect your sleep.',
+    focus: 'Lifestyle'
+  },
+  {
+    quote: 'Strength is not just what you lift in the gym—it is the patience to stay consistent long enough to see results.',
+    focus: 'Patience'
+  }
+];
 
 interface DailyTipsViewProps {
   favorites: string[];
@@ -23,6 +59,21 @@ export function DailyTipsView({
   const [searchQuery, setSearchQuery] = useState('');
   const [activeReadingId, setActiveReadingId] = useState<string | null>(null);
   const [selectedAnimatedExercise, setSelectedAnimatedExercise] = useState<string>('Squat Form Mastery');
+  const [quoteIdx, setQuoteIdx] = useState<number>(() => {
+    const dayOfYear = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 1000 / 60 / 60 / 24);
+    return dayOfYear % DAILY_MOTIVATIONAL_QUOTES.length;
+  });
+  const activeQuote = DAILY_MOTIVATIONAL_QUOTES[quoteIdx];
+  const isReadingQuote = activeReadingId === `quote-${quoteIdx}`;
+  const handleReadQuote = () => {
+    if (isReadingQuote) {
+      stopSpeaking();
+      setActiveReadingId(null);
+    } else {
+      setActiveReadingId(`quote-${quoteIdx}`);
+      speakText(`${activeQuote.quote} — Coach Simeon`, () => setActiveReadingId(null));
+    }
+  };
 
   // Pick deterministic tip of the day based on current date
   const tipOfTheDay = useMemo(() => {
@@ -93,6 +144,62 @@ export function DailyTipsView({
 
   return (
     <div className="space-y-6 w-full mx-auto px-0.5 sm:px-2 py-2">
+      {/* 15-Section Daily Fitness Guide */}
+      <DailyFitnessGuideView />
+
+      {/* Daily Motivational Quote Card */}
+      <section className="rounded-[28px] bg-gradient-to-r from-slate-950 via-slate-900 to-orange-950/90 border border-orange-500/25 p-5 sm:p-6 text-white shadow-md">
+        <div className="flex items-start justify-between gap-4">
+          <div className="space-y-2 min-w-0 flex-1">
+            <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-orange-400">
+              <Quote className="w-3.5 h-3.5" />
+              <span>Daily Motivation · {activeQuote.focus}</span>
+            </div>
+            <blockquote className="text-sm sm:text-lg font-bold leading-relaxed text-white">
+              “{activeQuote.quote}”
+            </blockquote>
+            <p className="text-[11px] font-semibold text-amber-200/90">
+              — Coach Simeon
+            </p>
+          </div>
+        </div>
+        <div className="mt-4 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() =>
+                setQuoteIdx((i) => (i - 1 + DAILY_MOTIVATIONAL_QUOTES.length) % DAILY_MOTIVATIONAL_QUOTES.length)
+              }
+              className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
+              title="Previous quote"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setQuoteIdx((i) => (i + 1) % DAILY_MOTIVATIONAL_QUOTES.length)
+              }
+              className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
+              title="Next quote"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+            <span className="text-[11px] font-bold text-slate-300 tabular-nums pl-1">
+              {quoteIdx + 1} / {DAILY_MOTIVATIONAL_QUOTES.length}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleReadQuote}
+            className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-[11px] font-black uppercase tracking-wider transition-colors cursor-pointer"
+          >
+            <Volume2 className="w-3.5 h-3.5" />
+            <span>{isReadingQuote ? 'Stop' : 'Listen'}</span>
+          </button>
+        </div>
+      </section>
+
       {/* Vibrant Palette Top Grid: Hero Card + Better Life Habits & Challenge Card */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
         {/* Left: Signature Vibrant Terracotta/Orange Hero Tip Card (col-span-7) */}

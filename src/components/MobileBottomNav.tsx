@@ -3,7 +3,6 @@ import {
   BookOpen,
   Dumbbell,
   Camera,
-  ShoppingBag,
   Menu,
   Glasses,
   Zap,
@@ -11,7 +10,6 @@ import {
   Calculator,
   CheckCircle2,
   Layers,
-  Crown,
   X,
   Flame,
   ChevronRight
@@ -78,13 +76,6 @@ export function MobileBottomNav({
       label: 'Daily Habit & Water Tracker',
       desc: 'Track hydration, daily steps, and workout streaks',
       icon: CheckCircle2
-    },
-    {
-      id: 'premium',
-      label: 'VIP Coach Simeon Membership',
-      desc: 'OPay direct checkout & 1-on-1 fitness coaching',
-      icon: Crown,
-      badge: hasActiveSubscription ? 'Active VIP' : 'Upgrade'
     }
   ];
 
@@ -140,14 +131,14 @@ export function MobileBottomNav({
 
             <button
               type="button"
-              onClick={() => handleSelectTab('under_armour')}
+              onClick={() => handleSelectTab('equipment')}
               className={`flex flex-col items-center justify-center flex-1 min-h-[44px] rounded-2xl transition-all active:scale-95 cursor-pointer ${
-                activeTab === 'under_armour' ? 'text-orange-600 bg-orange-500/12' : 'text-slate-600 hover:text-slate-900'
+                activeTab === 'equipment' ? 'text-orange-600 bg-orange-500/12' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <ShoppingBag className="w-5 h-5" />
+              <Layers className="w-5 h-5" />
               <span className="text-[10px] tracking-tight font-extrabold mt-0.5 whitespace-nowrap">
-                SF Store
+                Guides
               </span>
             </button>
 
@@ -160,7 +151,7 @@ export function MobileBottomNav({
             >
               <Menu className="w-5 h-5" />
               <span className="text-[10px] tracking-tight font-extrabold mt-0.5 whitespace-nowrap">
-                Hub
+                More
               </span>
             </button>
           </div>
@@ -181,10 +172,10 @@ export function MobileBottomNav({
               <div>
                 <div className="flex items-center space-x-1.5">
                   <Flame className="w-4 h-4 text-orange-600 fill-orange-500" />
-                  <h3 className="text-base font-black text-slate-900">Simeon Fitness App Hub</h3>
+                  <h3 className="text-base font-black text-slate-900">Simeon Fitness Menu</h3>
                 </div>
                 <p className="text-[11px] text-slate-600">
-                  Select a studio guide, store, or training tool
+                  Select a guide, tracker, or training tool
                 </p>
               </div>
               <button

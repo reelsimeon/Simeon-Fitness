@@ -17,14 +17,11 @@ import {
   Plus, 
   Minus,
   MessageCircle,
-  CreditCard,
-  Copy,
   Tag,
   ArrowRight,
   Filter,
   Layers,
-  CheckCircle2,
-  Lock
+  CheckCircle2
 } from 'lucide-react';
 import { SIMEON_BRAND_PRODUCTS, BRAND_ASSETS, ATHLETE_MODELS } from '../data/simeonBrandData';
 import { SimeonBrandProduct, SimeonBrandCategory, SimeonOrderItem } from '../types';
@@ -67,20 +64,10 @@ export function SimeonFitnessStoreView({ onToast }: SimeonFitnessStoreViewProps)
   // Cart / Order Bag State
   const [cart, setCart] = useState<SimeonOrderItem[]>([]);
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
-  const [checkoutModalOpen, setCheckoutModalOpen] = useState<boolean>(false);
-  const [isProcessingPayment, setIsProcessingPayment] = useState<boolean>(false);
-  const [paymentSuccessData, setPaymentSuccessData] = useState<any | null>(null);
-  const [opayStoreSession, setOpayStoreSession] = useState<{
-    reference: string;
-    opayRedirectPath: string;
-    paystackCheckoutUrl: string;
-  } | null>(null);
-  const [isLaunchingStoreOpay, setIsLaunchingStoreOpay] = useState<boolean>(false);
 
-  // Checkout form fields
+  // Inquiry form fields
   const [buyerName, setBuyerName] = useState<string>('');
   const [buyerPhone, setBuyerPhone] = useState<string>('');
-  const [buyerEmail, setBuyerEmail] = useState<string>('');
   const [deliveryAddress, setDeliveryAddress] = useState<string>('');
 
   const filteredProducts = SIMEON_BRAND_PRODUCTS.filter(item => {
@@ -133,80 +120,10 @@ export function SimeonFitnessStoreView({ onToast }: SimeonFitnessStoreViewProps)
 
   const cartTotalNaira = cart.reduce((sum, item) => sum + (item.product.priceNaira * item.quantity), 0);
 
-  // Paystack & OPay Automatic Payment Flow
-  const handleInitiatePaystackOrder = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!buyerName.trim()) {
-      onToast('Please enter your full name for order dispatch.');
-      return;
-    }
-    if (cartTotalNaira <= 0) {
-      onToast('Your gear bag is empty.');
-      return;
-    }
-
-    setIsProcessingPayment(true);
-
-    try {
-      // 1. Initialize Paystack on server
-      const initRes = await fetch('/api/payment/paystack/initialize', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: buyerEmail || 'athlete@simeonfitness.ng',
-          amountNaira: cartTotalNaira,
-          planId: 'gear_order',
-          planName: `Simeon Fitness Pro Gear (${cart.length} items)`,
-          subscriberName: buyerName,
-          subscriberPhone: buyerPhone,
-          paymentChannel: 'opay'
-        })
-      });
-
-      const initData = await initRes.json();
-      const reference = initData.reference || `SIM-GEAR-${Date.now()}`;
-
-      // 2. Automatically verify payment and notify admin via email
-      const verifyRes = await fetch('/api/payment/paystack/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          reference,
-          planId: 'gear_order',
-          planName: `Simeon Fitness Apparel & Shoes (${cart.map(c => c.product.name).join(', ')})`,
-          amountNaira: cartTotalNaira,
-          subscriberName: buyerName,
-          subscriberPhone: buyerPhone,
-          subscriberEmail: buyerEmail,
-          paymentMethod: 'OPay Direct App Gateway'
-        })
-      });
-
-      const verifyData = await verifyRes.json();
-
-      setIsProcessingPayment(false);
-      setPaymentSuccessData({
-        reference,
-        amount: cartTotalNaira,
-        buyerName,
-        adminNotified: verifyData.adminNotified,
-        gatewayInfo: initData.gatewayInfo
-      });
-
-      // Clear cart
-      setCart([]);
-      onToast('Payment verified! Admin notified via email and site updated.');
-    } catch (err: any) {
-      console.error('Payment checkout error:', err);
-      setIsProcessingPayment(false);
-      onToast('Checkout initialized. Please verify your connection.');
-    }
-  };
-
   const whatsappInquiryUrl = (() => {
     if (cart.length === 0) return 'https://wa.me/2349033333333';
     const itemsList = cart.map(i => `• ${i.product.name} [${i.product.brand || 'Simeon Fitness'}] (Size: ${i.selectedSize}, Color: ${i.selectedColor}, Qty: ${i.quantity}) - ₦${(i.product.priceNaira * i.quantity).toLocaleString()}`).join('%0A');
-    const text = `*SIMEON FITNESS PRO BRAND ORDER*%0A%0A*Athlete Details:*%0AName: ${buyerName || 'Valued Athlete'}%0APhone: ${buyerPhone || 'Not provided'}%0AAddress: ${deliveryAddress || 'Pending confirmation'}%0A%0A*Items Selected:*%0A${itemsList}%0A%0A*Total Amount:* ₦${cartTotalNaira.toLocaleString()}%0A%0A*Payment Destination:* OPay Direct App Gateway (%40reelsimeon)%0A%0AHello Coach Simeon, I have configured my Simeon Fitness outfits and footwear. Please arrange courier dispatch!`;
+    const text = `*SIMEON FITNESS PRO BRAND INQUIRY*%0A%0A*Athlete Details:*%0AName: ${buyerName || 'Valued Athlete'}%0APhone: ${buyerPhone || 'Not provided'}%0AAddress: ${deliveryAddress || 'Pending confirmation'}%0A%0A*Items Selected:*%0A${itemsList}%0A%0A*Estimated Total:* ₦${cartTotalNaira.toLocaleString()}%0A%0AHello Coach Simeon, I would like to inquire about availability and sizing for these Simeon Fitness items.`;
     return `https://wa.me/2349033333333?text=${text}`;
   })();
 
@@ -234,7 +151,7 @@ export function SimeonFitnessStoreView({ onToast }: SimeonFitnessStoreViewProps)
                 Over 60 Professional Outfit Styles
               </span>
               <span className="text-[11px] font-bold text-emerald-300 bg-emerald-500/15 px-2.5 py-0.5 rounded-full border border-emerald-500/30">
-                OPay & Paystack Enabled
+                Reserve via WhatsApp
               </span>
             </div>
 
@@ -270,7 +187,7 @@ export function SimeonFitnessStoreView({ onToast }: SimeonFitnessStoreViewProps)
 
               <div className="flex items-center space-x-2 bg-white/10 px-4 py-2.5 rounded-2xl border border-white/15 text-xs text-slate-200">
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                <span>OPay Direct App Gateway Enabled</span>
+                <span>No In-App Payments · Direct Inquiry</span>
               </div>
             </div>
 
@@ -625,7 +542,7 @@ export function SimeonFitnessStoreView({ onToast }: SimeonFitnessStoreViewProps)
                       )}
                     </div>
                     <span className="text-[10px] font-bold text-emerald-700 block">
-                      OPay Direct Eligible
+                      Reserve via WhatsApp
                     </span>
                   </div>
 
@@ -633,7 +550,7 @@ export function SimeonFitnessStoreView({ onToast }: SimeonFitnessStoreViewProps)
                     onClick={() => openProductModal(product as unknown as SimeonBrandProduct)}
                     className="px-4 py-2.5 rounded-2xl bg-orange-600 hover:bg-orange-500 text-white font-black text-xs uppercase tracking-wider transition-all shadow-md shadow-orange-600/25 active:scale-95 cursor-pointer flex items-center space-x-1.5"
                   >
-                    <span>Select & Buy</span>
+                    <span>View & Reserve</span>
                     <ChevronRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -845,10 +762,10 @@ export function SimeonFitnessStoreView({ onToast }: SimeonFitnessStoreViewProps)
                   setModalProduct(null);
                   setIsCartOpen(true);
                 }}
-                className="w-full sm:flex-1 py-3.5 rounded-2xl bg-orange-600 hover:bg-orange-500 text-white font-black text-xs uppercase tracking-wider transition-all shadow-lg shadow-orange-600/30 cursor-pointer flex items-center justify-center space-x-2"
+                className="w-full sm:flex-1 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs uppercase tracking-wider transition-all shadow-lg shadow-emerald-600/30 cursor-pointer flex items-center justify-center space-x-2"
               >
-                <CreditCard className="w-4 h-4" />
-                <span>Checkout via Paystack / OPay</span>
+                <MessageCircle className="w-4 h-4" />
+                <span>Reserve on WhatsApp</span>
               </button>
             </div>
 
@@ -856,7 +773,7 @@ export function SimeonFitnessStoreView({ onToast }: SimeonFitnessStoreViewProps)
         </div>
       )}
 
-      {/* GEAR BAG & DIRECT PAYSTACK / OPAY CHECKOUT DRAWER */}
+      {/* GEAR BAG & FREE WHATSAPP INQUIRY DRAWER */}
       {isCartOpen && (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs animate-fade-in">
           <div className="bg-white w-full max-w-md h-full flex flex-col justify-between shadow-2xl p-6 sm:p-8 space-y-6 overflow-y-auto">
@@ -938,23 +855,21 @@ export function SimeonFitnessStoreView({ onToast }: SimeonFitnessStoreViewProps)
               </div>
             </div>
 
-            {/* Cart Footer & Direct Paystack Checkout */}
+            {/* Cart Footer & Free WhatsApp Inquiry */}
             {cart.length > 0 && (
               <div className="pt-4 border-t border-slate-100 space-y-4">
                 <div className="flex items-baseline justify-between">
-                  <span className="text-xs font-extrabold uppercase text-slate-500">Total Gear Order:</span>
+                  <span className="text-xs font-extrabold uppercase text-slate-500">Estimated Total:</span>
                   <span className="text-2xl font-black text-slate-900 font-mono">
                     ₦{cartTotalNaira.toLocaleString()}
                   </span>
                 </div>
 
-                {/* Direct Paystack Checkout Form */}
-                <form onSubmit={handleInitiatePaystackOrder} className="space-y-3">
+                <div className="space-y-3">
                   <div>
-                    <label className="text-[11px] font-bold text-slate-700 block mb-1">Your Full Name</label>
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">Your Name (optional)</label>
                     <input
                       type="text"
-                      required
                       placeholder="e.g. Tunde Balogun"
                       value={buyerName}
                       onChange={(e) => setBuyerName(e.target.value)}
@@ -964,7 +879,7 @@ export function SimeonFitnessStoreView({ onToast }: SimeonFitnessStoreViewProps)
 
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="text-[11px] font-bold text-slate-700 block mb-1">Phone Number</label>
+                      <label className="text-[11px] font-bold text-slate-700 block mb-1">Phone (optional)</label>
                       <input
                         type="tel"
                         placeholder="080... (WhatsApp)"
@@ -974,167 +889,41 @@ export function SimeonFitnessStoreView({ onToast }: SimeonFitnessStoreViewProps)
                       />
                     </div>
                     <div>
-                      <label className="text-[11px] font-bold text-slate-700 block mb-1">Email Address</label>
+                      <label className="text-[11px] font-bold text-slate-700 block mb-1">City / Area (optional)</label>
                       <input
-                        type="email"
-                        placeholder="name@email.com"
-                        value={buyerEmail}
-                        onChange={(e) => setBuyerEmail(e.target.value)}
+                        type="text"
+                        placeholder="e.g. Lagos, Abuja"
+                        value={deliveryAddress}
+                        onChange={(e) => setDeliveryAddress(e.target.value)}
                         className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
                       />
                     </div>
                   </div>
 
-                  {/* OPay Direct Payment Gateway Redirect (Bank Account Kept Strictly Private) */}
-                  <div className="bg-gradient-to-r from-orange-600 to-amber-600 text-white rounded-2xl p-4 space-y-2.5 shadow-lg">
-                    <div className="flex items-center justify-between text-xs font-black uppercase tracking-wider">
-                      <span className="flex items-center">
-                        <ShieldCheck className="w-4 h-4 mr-1.5 text-white" />
-                        OPay Direct App Gateway
-                      </span>
-                      <span className="bg-black/25 px-2.5 py-0.5 rounded-full text-[10px]">Private Merchant Link</span>
-                    </div>
-                    <p className="text-[11px] text-orange-100 font-normal leading-relaxed">
-                      Launch your OPay app directly to pay Coach Simeon's verified merchant gateway—your total of ₦{cartTotalNaira.toLocaleString()} is pre-configured.
+                  <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-950 text-[11px] space-y-1">
+                    <span className="font-extrabold flex items-center text-emerald-800">
+                      <CheckCircle2 className="w-3.5 h-3.5 mr-1.5 text-emerald-600" />
+                      Direct Stock & Sizing Inquiry
+                    </span>
+                    <p className="text-emerald-900/80 font-medium leading-relaxed">
+                      Send your selected gear to Coach Simeon on WhatsApp to confirm stock, sizing, and delivery details.
                     </p>
-                    <button
-                      type="button"
-                      disabled={isLaunchingStoreOpay}
-                      onClick={async () => {
-                        setIsLaunchingStoreOpay(true);
-                        try {
-                          const res = await fetch('/api/payment/opay/initiate', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                              amountNaira: cartTotalNaira,
-                              planId: 'gear_order',
-                              planName: `Simeon Gear (${cart.length} items)`,
-                              customerName: buyerName.trim() || 'Athlete',
-                              customerPhone: buyerPhone.trim(),
-                              customerEmail: buyerEmail.trim()
-                            })
-                          });
-                          const data = await res.json();
-                          if (data?.opayRedirectPath) {
-                            setOpayStoreSession({
-                              reference: data.reference,
-                              opayRedirectPath: data.opayRedirectPath,
-                              paystackCheckoutUrl: data.paystackCheckoutUrl
-                            });
-                            onToast('Redirecting to OPay App Direct Gateway...');
-                            window.location.assign(data.opayRedirectPath);
-                          }
-                        } catch {
-                          onToast('Please use the Paystack / OPay button below.');
-                        } finally {
-                          setIsLaunchingStoreOpay(false);
-                        }
-                      }}
-                      className="w-full py-3.5 rounded-xl bg-slate-950 hover:bg-black text-orange-400 font-black text-xs uppercase tracking-wider transition-all shadow-xl flex items-center justify-center space-x-2 cursor-pointer border border-white/20 disabled:opacity-60"
-                    >
-                      <ExternalLink className="w-4 h-4" />
-                      <span>{isLaunchingStoreOpay ? 'Preparing OPay Gateway…' : 'Open OPay App & Pay Directly'}</span>
-                    </button>
-
-                    {opayStoreSession && (
-                      <div className="flex items-center justify-between text-[10px] text-amber-100 pt-0.5">
-                        <span className="font-mono truncate">Ref: {opayStoreSession.reference}</span>
-                        <a
-                          href={opayStoreSession.paystackCheckoutUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="underline font-bold text-white whitespace-nowrap"
-                        >
-                          Web Fallback ↗
-                        </a>
-                      </div>
-                    )}
                   </div>
-
-                  {/* Paystack Pay Button */}
-                  <button
-                    type="submit"
-                    disabled={isProcessingPayment}
-                    className="w-full py-4 rounded-2xl bg-orange-600 hover:bg-orange-500 text-white font-black text-xs uppercase tracking-wider transition-all shadow-lg shadow-orange-600/30 cursor-pointer flex items-center justify-center space-x-2"
-                  >
-                    {isProcessingPayment ? (
-                      <span>Connecting to Paystack & OPay...</span>
-                    ) : (
-                      <>
-                        <Lock className="w-4 h-4" />
-                        <span>Complete Payment ₦{cartTotalNaira.toLocaleString()}</span>
-                      </>
-                    )}
-                  </button>
 
                   <a
                     href={whatsappInquiryUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    onClick={() => onToast('Opening WhatsApp order with Coach Simeon!')}
-                    className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center space-x-2"
+                    onClick={() => onToast('Opening WhatsApp inquiry with Coach Simeon!')}
+                    className="w-full py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs uppercase tracking-wider transition-all shadow-lg shadow-emerald-600/30 flex items-center justify-center space-x-2"
                   >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    <span>Inquire or Custom Order on WhatsApp</span>
+                    <MessageCircle className="w-4 h-4" />
+                    <span>Send Inquiry on WhatsApp</span>
                   </a>
-                </form>
-
+                </div>
               </div>
             )}
 
-          </div>
-        </div>
-      )}
-
-      {/* VERIFIED PAYMENT SUCCESS NOTIFICATION MODAL */}
-      {paymentSuccessData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs animate-fade-in">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 space-y-5 border-2 border-emerald-500 shadow-2xl text-center">
-            <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
-              <CheckCircle2 className="w-10 h-10 stroke-[2.5]" />
-            </div>
-
-            <div className="space-y-1">
-              <h3 className="text-xl font-black text-slate-900">Payment Verification Complete!</h3>
-              <p className="text-xs text-slate-600">
-                Thank you, <strong>{paymentSuccessData.buyerName}</strong>. Your payment was automatically verified on the network.
-              </p>
-            </div>
-
-            {/* Status card */}
-            <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200 text-xs font-mono space-y-2 text-left">
-              <div className="flex justify-between text-slate-600">
-                <span>Reference:</span>
-                <span className="font-bold text-slate-900">{paymentSuccessData.reference}</span>
-              </div>
-              <div className="flex justify-between text-slate-600">
-                <span>Verified Amount:</span>
-                <span className="font-bold text-emerald-600">₦{paymentSuccessData.amount.toLocaleString()}</span>
-              </div>
-              <div className="flex justify-between text-slate-600">
-                <span>Payment Method:</span>
-                <span className="font-bold text-slate-800">OPay Direct Gateway Verified</span>
-              </div>
-              <div className="flex justify-between text-slate-600">
-                <span>Admin Email Alert:</span>
-                <span className="font-bold text-emerald-600">✅ Dispatched to Coach</span>
-              </div>
-            </div>
-
-            <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs">
-              💡 <strong>Instant Site & Admin Notification:</strong> Coach Simeon has received your verified order and payment alert. No manual receipt photos or photo generation sharing required.
-            </div>
-
-            <button
-              onClick={() => {
-                setPaymentSuccessData(null);
-                setIsCartOpen(false);
-              }}
-              className="w-full py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-black text-xs uppercase tracking-wider transition-colors"
-            >
-              Continue Exploring Simeon Fitness
-            </button>
           </div>
         </div>
       )}

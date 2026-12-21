@@ -7,8 +7,6 @@ import {
   Check,
   X,
   Dumbbell,
-  Crown,
-  ShoppingBag,
   Video
 } from 'lucide-react';
 import { TabId } from './Header';
@@ -25,8 +23,6 @@ const TAB_LABELS: Record<TabId, string> = {
   equipment: 'SF MODEL VIDEO ACADEMY',
   machines: 'AI MACHINE SCANNER',
   audio_glasses: 'SMART EYEWEAR AUDIO',
-  under_armour: 'SF BRAND STORE',
-  premium: 'VIP COACHING',
   tracker: 'DAILY TRACKER',
   food: 'NAIJA NUTRITION',
   calculator: 'HEALTH CALCULATOR',
@@ -88,7 +84,7 @@ export function AnimatedSimeonRibbon({
                 SIMEON FITNESS
               </span>
               <span className="text-[10px] font-black uppercase tracking-[0.2em] text-orange-700">
-                • SF PRO MODELS • DIRECT OPAY •
+                • COACH SIMEON • PERFORMANCE TRAINING •
               </span>
             </div>
           </div>
@@ -192,28 +188,6 @@ export function AnimatedSimeonRibbon({
               >
                 <Dumbbell className="w-3 h-3 text-orange-600" />
                 <span>Workouts</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('under_armour');
-                  setIsContactOpen(false);
-                }}
-                className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-[10px] font-black whitespace-nowrap cursor-pointer"
-              >
-                <ShoppingBag className="w-3 h-3 text-orange-600" />
-                <span>SF Store</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('premium');
-                  setIsContactOpen(false);
-                }}
-                className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 text-[10px] font-black whitespace-nowrap cursor-pointer"
-              >
-                <Crown className="w-3 h-3 text-amber-600" />
-                <span>OPay VIP</span>
               </button>
           </div>
         </div>

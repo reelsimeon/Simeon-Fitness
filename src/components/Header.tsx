@@ -8,10 +8,8 @@ import {
   CheckCircle2, 
   Share2, 
   User, 
-  Layers, 
-  Crown,
+  Layers,
   Glasses,
-  ShoppingBag,
   Camera,
   Zap
 } from 'lucide-react';
@@ -24,9 +22,7 @@ export type TabId =
   | 'workouts' 
   | 'machines' 
   | 'audio_glasses' 
-  | 'under_armour' 
   | 'equipment' 
-  | 'premium' 
   | 'tracker' 
   | 'food' 
   | 'calculator';
@@ -55,10 +51,8 @@ export function Header({
     { id: 'github_monitor', label: 'GitHub Monitor', icon: Zap, isSpecial: true, badge: 'Live Alerts' },
     { id: 'machines', label: 'Machine Tracker', icon: Camera, badge: 'AI Live' },
     { id: 'audio_glasses', label: 'Smart Glasses Audio', icon: Glasses, badge: 'Live Hype' },
-    { id: 'under_armour', label: 'Simeon Brand Gear', icon: ShoppingBag, isSpecial: true, badge: '60+ Outfits' },
     { id: 'workouts', label: 'Workouts', icon: Dumbbell },
     { id: 'equipment', label: 'Equipment Guide', icon: Layers },
-    { id: 'premium', label: 'Premium Membership', icon: Crown, isVip: true },
     { id: 'tracker', label: 'Daily Tracker', icon: CheckCircle2 },
     { id: 'food', label: 'Naija Food Guide', icon: Utensils },
     { id: 'calculator', label: 'Health Calculator', icon: Calculator },
@@ -108,21 +102,6 @@ export function Header({
             >
               <Zap className="w-3.5 h-3.5 text-orange-500 fill-orange-500" />
               <span className="hidden md:inline">GitHub Monitor</span>
-            </button>
-
-            {/* VIP Pass Button */}
-            <button
-              id="header-vip-btn"
-              onClick={() => setActiveTab('premium')}
-              className={`flex items-center space-x-1.5 px-3 py-2 rounded-2xl border font-black text-xs transition-all shadow-xs active:scale-95 cursor-pointer ${
-                hasActiveSubscription
-                  ? 'bg-amber-400 text-slate-950 border-amber-400 shadow-amber-500/20'
-                  : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300/80'
-              }`}
-              title={hasActiveSubscription ? "Active VIP Pass" : "Upgrade to VIP Coaching"}
-            >
-              <Crown className={`w-3.5 h-3.5 ${hasActiveSubscription ? 'fill-slate-950' : 'fill-amber-400 text-amber-600'}`} />
-              <span className="hidden sm:inline">{hasActiveSubscription ? "VIP Pass" : "VIP"}</span>
             </button>
 
             {/* Share App Button */}

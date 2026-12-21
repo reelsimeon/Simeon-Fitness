@@ -24,7 +24,7 @@ import bandsImg from '../assets/images/resistance_bands_gear_1788605412635.jpg';
 import benchImg from '../assets/images/gym_bench_equipment_1788605424421.jpg';
 import kettlebellImg from '../assets/images/kettlebell_jump_rope_1788605435221.jpg';
 
-export const COACH_SIMEON_PORTRAIT = '/assets/aistudio/E68EF888-4496-4CB8-B4F8-8287D26E3C48_d1135bcc.jpeg';
+export const COACH_SIMEON_PORTRAIT = '/assets/aistudio/1402EF1C-72EC-4D5D-9003-2F2E054AA800_b1c199a3.png';
 
 export type MotionBiomechanicsStyle =
   | 'squat_depth'

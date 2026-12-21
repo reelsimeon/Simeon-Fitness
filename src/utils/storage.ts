@@ -8,6 +8,7 @@ const MEMBER_PROFILE_KEY = 'simeon_fitness_member_profile_v1';
 const SUBSCRIPTION_MEMBERSHIP_KEY = 'simeon_fitness_subscriber_membership_v1';
 const VIP_WELCOME_PACK_KEY = 'simeon_fitness_vip_welcome_pack_v1';
 const AI_VIP_TIPS_ARCHIVE_KEY = 'simeon_fitness_ai_vip_tips_archive_v1';
+const COMPLETED_GUIDE_EXERCISES_KEY = 'simeon_fitness_completed_guide_exercises_v1';
 
 export function getTodayDateString(): string {
   const d = new Date();
@@ -216,3 +217,25 @@ export function saveAITipToArchive(tip: AIVipTip): void {
   }
 }
 
+export function loadCompletedGuideExercises(): string[] {
+  try {
+    const raw = localStorage.getItem(COMPLETED_GUIDE_EXERCISES_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function toggleCompletedGuideExercise(exerciseId: string): string[] {
+  try {
+    const existing = loadCompletedGuideExercises();
+    const updated = existing.includes(exerciseId)
+      ? existing.filter((id) => id !== exerciseId)
+      : [...existing, exerciseId];
+    localStorage.setItem(COMPLETED_GUIDE_EXERCISES_KEY, JSON.stringify(updated));
+    return updated;
+  } catch (e) {
+    console.error('Failed to save completed exercise', e);
+    return [];
+  }
+}

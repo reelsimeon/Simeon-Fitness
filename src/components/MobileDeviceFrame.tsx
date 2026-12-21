@@ -146,7 +146,6 @@ export function MobileDeviceFrame({ children, pinnedHeader }: MobileDeviceFrameP
           className="flex-1 w-full max-w-5xl mx-auto flex flex-col relative pb-24"
           style={{ paddingTop: `${desktopBarOffset + (pinnedHeader ? pinnedHeight : 0)}px` }}
         >
-          <SimeonBrandBanner variant="mobile-compact" />
           {children}
         </div>
       </div>
@@ -161,7 +160,7 @@ export function MobileDeviceFrame({ children, pinnedHeader }: MobileDeviceFrameP
       <div className="absolute bottom-10 right-16 w-96 h-96 bg-amber-400/12 rounded-full blur-[130px] pointer-events-none" />
 
       {/* Giant SIMEON FITNESS Brand Header Positioned Prominently ABOVE the App */}
-      <SimeonBrandBanner variant="desktop-above" />
+      <SimeonBrandBanner />
 
       {/* Compact Liquid Glass Device Controls Bar */}
       <div className="z-20 w-full max-w-2xl mb-5 flex flex-wrap items-center justify-between gap-2.5 px-4 py-2 rounded-[22px] liquid-glass-dark text-white">

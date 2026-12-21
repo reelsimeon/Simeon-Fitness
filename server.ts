@@ -2132,6 +2132,132 @@ app.post("/api/email/subscribers/delete", (req, res) => {
   }
 });
 
+// Route: Optional Cloud AI Video Generation for Coach Simeon (Gemini Omni Flash)
+// Uses a dedicated v1beta client; requires a paid-tier GEMINI_API_KEY in server environment variables.
+// Note: The app's real-time interactive 3D Coach Simeon runs locally in Three.js for free without this key.
+let mediaBetaClient: GoogleGenAI | null = null;
+function getMediaBetaGemini(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return null;
+  }
+  if (!mediaBetaClient) {
+    mediaBetaClient = new GoogleGenAI({
+      apiKey,
+      apiVersion: "v1beta",
+      httpOptions: {
+        timeout: 300_000,
+        headers: { "User-Agent": "aistudio-build" },
+      },
+    } as any);
+  }
+  return mediaBetaClient;
+}
+
+app.post("/api/ai/generate-instructor-video", async (req, res) => {
+  try {
+    const {
+      exerciseName = "Bodyweight Squat",
+      sectionTitle = "Full-Body Workouts",
+      coachingCue = "Maintain neutral spine, steady tempo, and controlled breathing.",
+      aspectRatio = "16:9",
+      duration = "6s",
+    } = req.body || {};
+
+    const cleanExercise = String(exerciseName).slice(0, 120).trim();
+    if (!cleanExercise) {
+      return res.status(400).json({ success: false, error: "exerciseName is required." });
+    }
+
+    const client = getMediaBetaGemini();
+    if (!client) {
+      return res.status(501).json({
+        success: false,
+        requiresCredential: "GEMINI_API_KEY",
+        model: "gemini-omni-1.2-flash",
+        message:
+          "Optional cloud video rendering via Gemini Omni Flash requires a paid-tier GEMINI_API_KEY configured in server environment variables. The real-time interactive 3D Coach Simeon runs locally for free without any API key.",
+      });
+    }
+
+    const safeAspect = aspectRatio === "9:16" ? "9:16" : "16:9";
+    const parsedSec = Math.min(15, Math.max(3, parseInt(String(duration), 10) || 6));
+    const safeDuration = `${parsedSec}s`;
+
+    const refImagePath = path.join(
+      process.cwd(),
+      "public/assets/aistudio/1402EF1C-72EC-4D5D-9003-2F2E054AA800_b1c199a3.png"
+    );
+
+    const promptText = `Realistic 3D-quality personal fitness instructional video featuring this exact athletic instructor (preserve facial features, warm deep-brown skin tone, short low-cut fade hair, neatly trimmed beard, right-arm tattoo sleeve, silver medallion necklace, black compression t-shirt with white 'S' logo and 'SIMEON FITNESS' text, black training shorts with 'SIMEON FITNESS' logo, white crew socks, and white/black sneakers). In a modern well-lit gym, he physically performs a complete, biomechanically accurate repetition cycle of ${cleanExercise} (${String(sectionTitle).slice(0, 80)}). Show starting position, controlled descent/movement, peak contraction, and return to start. Coaching cue: ${String(coachingCue).slice(0, 220)}. Smooth camera, natural lighting, no text overlays.`;
+
+    const input: any[] = [];
+    if (fs.existsSync(refImagePath)) {
+      const imageBytes = fs.readFileSync(refImagePath).toString("base64");
+      input.push({
+        type: "image",
+        mime_type: "image/png",
+        data: imageBytes,
+      });
+    }
+    input.push({ type: "text", text: promptText });
+
+    const interaction = await client.interactions.create(
+      {
+        model: "gemini-omni-1.2-flash",
+        input,
+        background: false,
+        store: false,
+        stream: false,
+        response_format: {
+          type: "video",
+          aspect_ratio: safeAspect,
+          duration: safeDuration,
+          resolution: "720p",
+        },
+      } as any,
+      { timeout: 300_000 }
+    );
+
+    const videoPart = (interaction as any)?.output_video;
+    if (!videoPart?.data && !videoPart?.uri) {
+      return res.status(502).json({
+        success: false,
+        error: `Cloud video generation completed without video output (status: ${(interaction as any)?.status ?? "unknown"}).`,
+      });
+    }
+
+    return res.json({
+      success: true,
+      exerciseName: cleanExercise,
+      mimeType: videoPart.mime_type || "video/mp4",
+      dataBase64: videoPart.data || null,
+      uri: videoPart.uri || null,
+    });
+  } catch (err: any) {
+    const status = err?.status || err?.code;
+    if (status === 429) {
+      return res.status(429).json({
+        success: false,
+        requiresPaidTier: true,
+        error:
+          "Quota exhausted or free-tier key detected. Cloud video rendering with gemini-omni-1.2-flash requires a paid-tier GEMINI_API_KEY.",
+      });
+    }
+    if (status === 403 || status === 401 || status === 400) {
+      return res.status(status).json({
+        success: false,
+        error: err?.message || "Invalid or unauthorized GEMINI_API_KEY for video generation.",
+      });
+    }
+    console.error("Instructor video generation error:", err);
+    return res.status(500).json({
+      success: false,
+      error: err?.message || "Failed to generate instructor video.",
+    });
+  }
+});
+
 // Mount Vite middleware for dev or serve static files in production
 async function startServer() {
   // Start the background cron scheduler for automated daily tips

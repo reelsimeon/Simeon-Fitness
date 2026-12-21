@@ -23,8 +23,8 @@ export function MobileAppHeader({
   setActiveTab
 }: MobileAppHeaderProps) {
   return (
-    <header className="relative z-20 border-b border-slate-200/60 px-3.5 py-2">
-      <div className="flex items-center justify-between gap-2 min-h-[44px]">
+    <header className="relative z-20 liquid-screen-light border-b border-slate-200/60 px-3.5 py-2">
+      <div className="relative z-10 flex items-center justify-between gap-2 min-h-[44px]">
         {/* Brand Crest */}
         <button
           type="button"
@@ -43,7 +43,7 @@ export function MobileAppHeader({
               SIMEON <span className="text-orange-600">FITNESS</span>
             </p>
             <span className="text-[9px] font-bold uppercase tracking-widest text-slate-500 block mt-0.5 whitespace-nowrap">
-              Official Athletic OS
+              Pro Performance
             </span>
           </div>
         </button>

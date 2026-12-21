@@ -3,20 +3,19 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { TabId } from './components/Header';
 import { DailyTipsView } from './components/DailyTipsView';
-import { WorkoutRunner } from './components/WorkoutRunner';
-import { EquipmentGuideView } from './components/EquipmentGuideView';
-import { PremiumMembershipView } from './components/PremiumMembershipView';
-import { DailyTracker } from './components/DailyTracker';
-import { NigerianFoodGuide } from './components/NigerianFoodGuide';
-import { HealthCalculator } from './components/HealthCalculator';
-import { MachineTrackerView } from './components/MachineTrackerView';
-import { BluetoothEyewearController } from './components/BluetoothEyewearController';
-import { SimeonFitnessStoreView } from './components/SimeonFitnessStoreView';
-import { GitHubAthleteMonitor } from './components/GitHubAthleteMonitor';
 import { ErrorBoundary } from './components/ErrorBoundary';
+
+const WorkoutRunner = lazy(() => import('./components/WorkoutRunner').then((m) => ({ default: m.WorkoutRunner })));
+const EquipmentGuideView = lazy(() => import('./components/EquipmentGuideView').then((m) => ({ default: m.EquipmentGuideView })));
+const DailyTracker = lazy(() => import('./components/DailyTracker').then((m) => ({ default: m.DailyTracker })));
+const NigerianFoodGuide = lazy(() => import('./components/NigerianFoodGuide').then((m) => ({ default: m.NigerianFoodGuide })));
+const HealthCalculator = lazy(() => import('./components/HealthCalculator').then((m) => ({ default: m.HealthCalculator })));
+const MachineTrackerView = lazy(() => import('./components/MachineTrackerView').then((m) => ({ default: m.MachineTrackerView })));
+const BluetoothEyewearController = lazy(() => import('./components/BluetoothEyewearController').then((m) => ({ default: m.BluetoothEyewearController })));
+const GitHubAthleteMonitor = lazy(() => import('./components/GitHubAthleteMonitor').then((m) => ({ default: m.GitHubAthleteMonitor })));
 import { MobileDeviceFrame } from './components/MobileDeviceFrame';
 import { MobileAppHeader } from './components/MobileAppHeader';
 import { MobileBottomNav } from './components/MobileBottomNav';
@@ -38,7 +37,7 @@ import {
   clearMemberProfile,
   loadSubscriptionMembership
 } from './utils/storage';
-import { Heart, Sparkles, Dumbbell, Glasses, Camera, ShoppingBag, BellRing } from 'lucide-react';
+import { Heart, Sparkles, Dumbbell, Glasses, Camera, BellRing } from 'lucide-react';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('tips');
@@ -50,7 +49,7 @@ export default function App() {
   const [isShareModalOpen, setIsShareModalOpen] = useState<boolean>(false);
   const [isSignUpModalOpen, setIsSignUpModalOpen] = useState<boolean>(false);
   const [memberProfile, setMemberProfile] = useState<MemberProfile | null>(null);
-  const [hasActiveSubscription, setHasActiveSubscription] = useState<boolean>(false);
+  const [hasActiveSubscription] = useState<boolean>(true);
 
   // Initialize from LocalStorage
   useEffect(() => {
@@ -60,8 +59,7 @@ export default function App() {
     setSoundEnabled(loadSoundPref());
     setTodayLog(loadTodayLog());
     setMemberProfile(loadMemberProfile());
-    const sub = loadSubscriptionMembership();
-    setHasActiveSubscription(Boolean(sub?.isActive));
+    loadSubscriptionMembership();
   }, []);
 
   const showToast = (msg: string) => {
@@ -194,18 +192,6 @@ export default function App() {
           </button>
 
           <button
-            onClick={() => setActiveTab('under_armour')}
-            className={`flex items-center space-x-1 px-3 min-h-[38px] rounded-2xl text-[11px] font-black uppercase tracking-wider transition-all shrink-0 cursor-pointer active:scale-95 whitespace-nowrap ${
-              activeTab === 'under_armour'
-                ? 'bg-orange-600 text-white shadow-sm'
-                : 'liquid-glass text-slate-800 hover:bg-white'
-            }`}
-          >
-            <ShoppingBag className="w-3.5 h-3.5 text-orange-600" />
-            <span>SF Store</span>
-          </button>
-
-          <button
             onClick={() => setActiveTab('github_monitor')}
             className={`flex items-center space-x-1 px-3 min-h-[38px] rounded-2xl text-[11px] font-black uppercase tracking-wider transition-all shrink-0 cursor-pointer active:scale-95 whitespace-nowrap ${
               activeTab === 'github_monitor'
@@ -230,70 +216,63 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'github_monitor' && (
-          <ErrorBoundary fallbackTitle="GitHub Monitor & AI Dispatch">
-            <GitHubAthleteMonitor
+        <Suspense
+          fallback={
+            <div className="py-16 text-center text-xs font-bold text-slate-500">
+              Loading view…
+            </div>
+          }
+        >
+          {activeTab === 'github_monitor' && (
+            <ErrorBoundary fallbackTitle="GitHub Monitor & AI Dispatch">
+              <GitHubAthleteMonitor
+                onToast={showToast}
+                currentProfile={memberProfile}
+              />
+            </ErrorBoundary>
+          )}
+
+          {activeTab === 'machines' && (
+            <MachineTrackerView
               onToast={showToast}
-              currentProfile={memberProfile}
+              onWorkoutLogged={handleWorkoutComplete}
             />
-          </ErrorBoundary>
-        )}
+          )}
 
-        {activeTab === 'machines' && (
-          <MachineTrackerView
-            onToast={showToast}
-            onWorkoutLogged={handleWorkoutComplete}
-          />
-        )}
+          {activeTab === 'audio_glasses' && (
+            <BluetoothEyewearController
+              onToast={showToast}
+            />
+          )}
 
-        {activeTab === 'audio_glasses' && (
-          <BluetoothEyewearController
-            onToast={showToast}
-          />
-        )}
+          {activeTab === 'workouts' && (
+            <WorkoutRunner
+              onWorkoutComplete={handleWorkoutComplete}
+              soundEnabled={soundEnabled}
+              onToggleSound={handleToggleSound}
+            />
+          )}
 
-        {activeTab === 'under_armour' && (
-          <SimeonFitnessStoreView
-            onToast={showToast}
-          />
-        )}
+          {activeTab === 'equipment' && (
+            <EquipmentGuideView
+              onStartWorkoutTab={() => setActiveTab('workouts')}
+            />
+          )}
 
-        {activeTab === 'workouts' && (
-          <WorkoutRunner
-            onWorkoutComplete={handleWorkoutComplete}
-            soundEnabled={soundEnabled}
-            onToggleSound={handleToggleSound}
-          />
-        )}
+          {activeTab === 'tracker' && (
+            <DailyTracker
+              onStreakUpdate={setStreakCount}
+            />
+          )}
 
-        {activeTab === 'equipment' && (
-          <EquipmentGuideView
-            onStartWorkoutTab={() => setActiveTab('workouts')}
-          />
-        )}
+          {activeTab === 'food' && (
+            <NigerianFoodGuide />
+          )}
 
-        {activeTab === 'premium' && (
-          <PremiumMembershipView
-            memberProfile={memberProfile}
-            onToast={showToast}
-            onNavigateToWorkout={() => setActiveTab('workouts')}
-            onSubscriptionChange={(sub) => setHasActiveSubscription(Boolean(sub?.isActive))}
-          />
-        )}
-
-        {activeTab === 'tracker' && (
-          <DailyTracker
-            onStreakUpdate={setStreakCount}
-          />
-        )}
-
-        {activeTab === 'food' && (
-          <NigerianFoodGuide />
-        )}
-
-        {activeTab === 'calculator' && (
-          <HealthCalculator />
-        )}
+          {activeTab === 'calculator' && (
+            <HealthCalculator />
+          )}
+        </Suspense>
 
         {/* Social Media & Direct Contact Bar */}
         <div className="pt-6 pb-2">
