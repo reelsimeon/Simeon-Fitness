@@ -58,6 +58,12 @@ function cleanAppPassword(val?: string): string {
   return cleanSecretValue(val).replace(/\s+/g, '');
 }
 
+export function isValidEmailAddress(val?: string): boolean {
+  if (!val) return false;
+  const cleaned = cleanSecretValue(val);
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned);
+}
+
 /**
  * Load saved email config from data/email_config.json (cached in memory)
  */
@@ -90,9 +96,10 @@ export function saveSavedEmailConfig(config: Partial<EmailConfig>): void {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
     const existing = loadSavedEmailConfig(true);
+    const cleanedEmail = config.gmailAddress ? cleanSecretValue(config.gmailAddress).toLowerCase() : '';
     const merged: Partial<EmailConfig> = {
       ...existing,
-      ...(config.gmailAddress ? { gmailAddress: cleanSecretValue(config.gmailAddress).toLowerCase() } : {}),
+      ...(isValidEmailAddress(cleanedEmail) ? { gmailAddress: cleanedEmail } : {}),
       ...(config.appPassword ? { appPassword: cleanAppPassword(config.appPassword) } : {}),
       ...(config.clientId ? { clientId: cleanSecretValue(config.clientId) } : {}),
       ...(config.clientSecret ? { clientSecret: cleanSecretValue(config.clientSecret) } : {}),
@@ -112,11 +119,15 @@ export function getActiveEmailCredentials(): {
   clientSecret: string;
   refreshToken: string;
   authType: 'app_password' | 'oauth2' | 'unconfigured';
+  invalidGmailAddressSecret: boolean;
 } {
   const saved = loadSavedEmailConfig();
-  const gmailAddress = cleanSecretValue(
-    currentConfig?.gmailAddress || saved.gmailAddress || process.env.GMAIL_ADDRESS || 'aondoaversimeon2@gmail.com'
-  ).toLowerCase();
+  const rawCandidate = cleanSecretValue(currentConfig?.gmailAddress || saved.gmailAddress || process.env.GMAIL_ADDRESS);
+  const hasRawEnv = Boolean(cleanSecretValue(process.env.GMAIL_ADDRESS));
+  const envIsInvalid = hasRawEnv && !isValidEmailAddress(process.env.GMAIL_ADDRESS);
+  const candidateIsValid = isValidEmailAddress(rawCandidate) && !rawCandidate.includes('YOUR_');
+
+  const gmailAddress = candidateIsValid ? rawCandidate.toLowerCase() : 'aondoaversimeon2@gmail.com';
   const appPassword = cleanAppPassword(
     currentConfig?.appPassword || saved.appPassword || process.env.GMAIL_APP_PASSWORD
   );
@@ -145,6 +156,7 @@ export function getActiveEmailCredentials(): {
     clientSecret,
     refreshToken,
     authType: hasAppPass ? 'app_password' : (hasOAuth ? 'oauth2' : 'unconfigured'),
+    invalidGmailAddressSecret: envIsInvalid && !isValidEmailAddress(saved.gmailAddress),
   };
 }
 
@@ -153,14 +165,14 @@ export function getActiveEmailCredentials(): {
  */
 export function isEmailConfigured(): boolean {
   const creds = getActiveEmailCredentials();
-  const hasEmail = Boolean(creds.gmailAddress && creds.gmailAddress.includes('@') && !creds.gmailAddress.includes('YOUR_'));
+  const hasEmail = isValidEmailAddress(creds.gmailAddress) && !creds.gmailAddress.includes('YOUR_');
   return hasEmail && creds.authType !== 'unconfigured';
 }
 
 function formatSmtpError(err: any): string {
   const msg = String(err?.message || 'SMTP Authentication failed.');
   if (msg.includes('535') || msg.includes('Username and Password not accepted') || msg.includes('Invalid login')) {
-    return 'Gmail rejected the sign-in. Turn on 2-Step Verification on your Google account, generate a 16-character App Password, and paste it without extra characters.';
+    return 'Gmail rejected the sign-in. Turn on 2-Step Verification on your Google account, generate a 16-letter App Password, and save it in Secrets as GMAIL_APP_PASSWORD.';
   }
   if (msg.includes('ECONNECTION') || msg.includes('ETIMEDOUT')) {
     return 'Could not reach Gmail SMTP server. Check network connectivity and try again.';
@@ -175,18 +187,19 @@ export async function verifyEmailConnection(
   overrideConfig?: Partial<EmailConfig>
 ): Promise<{ success: boolean; activeAccount?: string; error?: string }> {
   const creds = getActiveEmailCredentials();
-  const testEmail = cleanSecretValue(overrideConfig?.gmailAddress || creds.gmailAddress).toLowerCase();
+  const overrideEmail = cleanSecretValue(overrideConfig?.gmailAddress).toLowerCase();
+  const testEmail = overrideEmail || creds.gmailAddress;
   const testAppPass = overrideConfig?.appPassword
     ? cleanAppPassword(overrideConfig.appPassword)
     : creds.appPassword;
 
   let targetTransporter = transporter;
   if (overrideConfig?.gmailAddress || overrideConfig?.appPassword) {
-    if (!testEmail || !testEmail.includes('@') || !testAppPass || testAppPass.length < 8) {
+    if (!isValidEmailAddress(testEmail) || !testAppPass || testAppPass.length < 8) {
       return {
         success: false,
-        activeAccount: testEmail || undefined,
-        error: 'Enter a valid Gmail address and a 16-character Google App Password.',
+        activeAccount: isValidEmailAddress(testEmail) ? testEmail : undefined,
+        error: 'Enter a valid Gmail address and a 16-letter Google App Password.',
       };
     }
     targetTransporter = nodemailer.createTransport({
@@ -203,8 +216,10 @@ export async function verifyEmailConnection(
     if (!targetTransporter || !isEmailConfigured()) {
       return {
         success: false,
-        activeAccount: testEmail || undefined,
-        error: 'Gmail credentials not configured yet. Add GMAIL_ADDRESS and a 16-character GMAIL_APP_PASSWORD in Secrets or save them below.',
+        activeAccount: creds.gmailAddress,
+        error: creds.invalidGmailAddressSecret
+          ? 'The GMAIL_ADDRESS secret is not a valid email address. Set GMAIL_ADDRESS=aondoaversimeon2@gmail.com and GMAIL_APP_PASSWORD to your 16-letter App Password in Secrets.'
+          : 'Gmail credentials not configured yet. Add GMAIL_ADDRESS=aondoaversimeon2@gmail.com and your 16-letter GMAIL_APP_PASSWORD in Secrets.',
       };
     }
   }
@@ -215,7 +230,7 @@ export async function verifyEmailConnection(
   } catch (err: any) {
     return {
       success: false,
-      activeAccount: testEmail || undefined,
+      activeAccount: isValidEmailAddress(testEmail) ? testEmail : undefined,
       error: formatSmtpError(err),
     };
   }
@@ -227,9 +242,10 @@ export async function verifyEmailConnection(
 export function initializeEmailService(config?: Partial<EmailConfig>): nodemailer.Transporter | null {
   const saved = loadSavedEmailConfig(true);
 
-  const gmailAddress = cleanSecretValue(
-    config?.gmailAddress || saved.gmailAddress || process.env.GMAIL_ADDRESS || 'aondoaversimeon2@gmail.com'
-  ).toLowerCase();
+  const rawEmailCandidate = cleanSecretValue(config?.gmailAddress || saved.gmailAddress || process.env.GMAIL_ADDRESS);
+  const gmailAddress = isValidEmailAddress(rawEmailCandidate) && !rawEmailCandidate.includes('YOUR_')
+    ? rawEmailCandidate.toLowerCase()
+    : 'aondoaversimeon2@gmail.com';
   const appPassword = cleanAppPassword(
     config?.appPassword || saved.appPassword || process.env.GMAIL_APP_PASSWORD
   );
@@ -291,7 +307,7 @@ export function initializeEmailService(config?: Partial<EmailConfig>): nodemaile
 
   // Not yet configured with live secrets
   transporter = null;
-  console.log('ℹ️ Email service running in preview mode (add GMAIL_ADDRESS and GMAIL_APP_PASSWORD for live delivery)');
+  console.log('ℹ️ Email service running in preview mode (add valid GMAIL_ADDRESS and GMAIL_APP_PASSWORD in Secrets for live delivery)');
   return null;
 }
 

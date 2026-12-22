@@ -13,6 +13,7 @@ import {
   buildPaymentVerifiedAdminEmail,
   verifyEmailConnection,
   getActiveEmailCredentials,
+  isValidEmailAddress,
   saveSavedEmailConfig,
   loadSavedEmailConfig
 } from "./src/services/emailService";
@@ -1827,8 +1828,9 @@ app.get("/api/email/status", (_req, res) => {
     success: true,
     configured,
     authType: creds.authType,
-    gmailAddress: creds.gmailAddress || 'aondoaversimeon2@gmail.com',
-    coachAdminEmail: process.env.COACH_ADMIN_EMAIL || 'aondoaversimeon2@gmail.com',
+    invalidGmailAddressSecret: creds.invalidGmailAddressSecret,
+    gmailAddress: creds.gmailAddress,
+    coachAdminEmail: isValidEmailAddress(process.env.COACH_ADMIN_EMAIL) ? process.env.COACH_ADMIN_EMAIL : 'aondoaversimeon2@gmail.com',
     scheduler: {
       isActive: scheduler.isActive,
       nextInvocation: scheduler.nextInvocation,
@@ -1912,24 +1914,24 @@ app.post("/api/email/test", async (req, res) => {
 // Route: Broadcast Instant Email to All Registered Members
 app.post("/api/email/broadcast", async (req, res) => {
   try {
-    const { subject, message, tipTitle } = req.body;
+    const { message, tipTitle, session } = req.body || {};
+    const activeSession: 'morning' | 'evening' = session === 'evening' ? 'evening' : (session === 'morning' ? 'morning' : (new Date().getUTCHours() >= 15 ? 'evening' : 'morning'));
     const tips = loadSquadTips();
     const activeTip = tips[0];
 
-    const title = tipTitle || activeTip?.topic || "Core Precision & Nigerian Nutrition";
-    const content = message || activeTip?.workoutTip || "3-second eccentric tempo on all squats. Squeeze your core!";
-    const action = activeTip?.actionChallenge || "Drink 3.0L of water and log 50 squats.";
-    const broadcastText = activeTip?.broadcastReadyText || `🇳🇬 *SIMEON SQUAD DROP*\n${title}\n${content}`;
+    const title = tipTitle || activeTip?.topic || (activeSession === 'evening' ? "Evening Recovery & Mobility Reset" : "Morning Strength & Energy Activation");
+    const content = message || activeTip?.workoutTip || "Keep a steady 3-second lowering tempo, breathe through your diaphragm, and stay hydrated.";
+    const action = activeTip?.actionChallenge || "Drink 500ml of water and complete 3 sets of 12 controlled bodyweight squats.";
+    const broadcastText = activeTip?.broadcastReadyText || `${title}\n${content}`;
 
     const result = await broadcastDailyTipNow({
       tipTitle: title,
       tipContent: content,
       actionChallenge: action,
       broadcastText
-    });
+    }, activeSession);
 
     res.json({
-      success: true,
       ...result
     });
   } catch (err: any) {
@@ -2040,13 +2042,14 @@ app.get("/api/email/config", (_req, res) => {
   res.json({
     success: true,
     isConfigured: configured,
-    activeEmail: creds.gmailAddress || 'aondoaversimeon2@gmail.com',
+    activeEmail: creds.gmailAddress,
     hasAppPassword,
     hasOAuth,
+    invalidGmailAddressSecret: creds.invalidGmailAddressSecret,
     deliveryMode: configured ? 'live_gmail' : 'simulation',
     authType: creds.authType,
     envChecklist: {
-      GMAIL_ADDRESS: Boolean(creds.gmailAddress && creds.gmailAddress.includes('@')),
+      GMAIL_ADDRESS: isValidEmailAddress(process.env.GMAIL_ADDRESS || '') || isValidEmailAddress(loadSavedEmailConfig().gmailAddress || ''),
       GMAIL_APP_PASSWORD: hasAppPassword,
       EMAIL_MORNING_SEND_HOUR: process.env.EMAIL_MORNING_SEND_HOUR || process.env.EMAIL_DAILY_SEND_HOUR || '6',
       EMAIL_EVENING_SEND_HOUR: process.env.EMAIL_EVENING_SEND_HOUR || '18',
@@ -2061,11 +2064,10 @@ app.get("/api/email/config", (_req, res) => {
 app.post("/api/email/config", async (req, res) => {
   try {
     const { gmailAddress, appPassword } = req.body || {};
-    if (!gmailAddress || !String(gmailAddress).includes('@')) {
-      return res.status(400).json({ success: false, error: 'A valid Gmail address is required.' });
+    const cleanedEmail = String(gmailAddress || '').trim().toLowerCase();
+    if (!isValidEmailAddress(cleanedEmail)) {
+      return res.status(400).json({ success: false, error: 'Please enter a valid Gmail address (for example: aondoaversimeon2@gmail.com).' });
     }
-
-    const cleanedEmail = String(gmailAddress).trim().toLowerCase();
     const cleanedPassword = appPassword ? String(appPassword).trim().replace(/^["']|["']$/g, '').replace(/\s+/g, '') : undefined;
 
     saveSavedEmailConfig({
@@ -2415,39 +2417,111 @@ async function startServer() {
     const eveningHour = parseInt(process.env.EMAIL_EVENING_SEND_HOUR || '18', 10);
     const eveningMinute = parseInt(process.env.EMAIL_EVENING_SEND_MINUTE || '0', 10);
 
+    const WEEKLY_MORNING_GUIDES = [
+      {
+        tipTitle: "Sunday Mobility & Active Reset",
+        tipContent: "Open your joints gently with cat-cow stretches, deep hip opener lunges, and shoulder circles before walking 25–30 minutes at a relaxed pace. Active recovery reduces soreness and keeps your weekly streak strong.",
+        actionChallenge: "Complete 8 minutes of morning stretching and drink 2.5–3.0L of water throughout today.",
+        broadcastText: "Recovery is part of training. Move lightly today and prepare for a strong week ahead."
+      },
+      {
+        tipTitle: "Monday Chest & Core Strength Foundation",
+        tipContent: "Start the week with crisp push-ups and plank holds. Keep elbows at a 45-degree angle, lower for a full 3 seconds, squeeze your glutes and core, and avoid letting your hips sag.",
+        actionChallenge: "3 sets of 8–15 controlled push-ups paired with 30-second forearm plank holds.",
+        broadcastText: "Monday sets the tone for the entire week. Control every repetition with strict form."
+      },
+      {
+        tipTitle: "Tuesday Morning Cardio & Fat-Burn Pace",
+        tipContent: "Elevate your heart rate with brisk intervals of jumping jacks, high knees, and mountain climbers. Stay light on your feet, exhale sharply on exertion, and maintain steady nasal recovery between rounds.",
+        actionChallenge: "4 rounds: 40 seconds jumping jacks or brisk march, 20 seconds rest.",
+        broadcastText: "Build your engine early. Short, focused cardio creates lasting daily energy."
+      },
+      {
+        tipTitle: "Wednesday Lower-Body Power & Squat Depth",
+        tipContent: "Keep your chest proud, brace your core, and sit back into your heels on every squat and reverse lunge. Drive smoothly through your mid-foot to protect your knees and activate your glutes.",
+        actionChallenge: "3 sets of 12 tempo bodyweight squats (3 seconds down, 1 second pause).",
+        broadcastText: "Strong legs anchor your whole physique. Depth and control beat rushing reps."
+      },
+      {
+        tipTitle: "Thursday Back, Posture & Shoulder Stability",
+        tipContent: "Counter desk posture by pulling your shoulder blades down and back during bent-over rows and controlled overhead presses. Keep your neck neutral and ribs tucked down.",
+        actionChallenge: "3 sets of 12 slow rows using dumbbells or water bottles plus 10 shoulder squeezes.",
+        broadcastText: "Good posture makes every lift safer and stronger. Train the muscles you cannot see."
+      },
+      {
+        tipTitle: "Friday Arms & Full-Body Conditioning",
+        tipContent: "Combine curls, controlled push-ups, and shadow boxing rounds to challenge both muscular endurance and coordination. Lock your elbows steady on curls and avoid swinging your lower back.",
+        actionChallenge: "3 rounds of 12 bicep curls, 10 push-ups, and 45 seconds of light shadow boxing.",
+        broadcastText: "Finish your weekday training block proud. Quality reps over ego weight every time."
+      },
+      {
+        tipTitle: "Saturday Full-Body Athletic Circuit",
+        tipContent: "Put your week together with a balanced circuit covering legs, push, core, and conditioning. Focus on smooth transitions, steady breathing, and hydrating before and after your session.",
+        actionChallenge: "Complete 3 full-body rounds: 12 squats, 10 push-ups, 20 mountain climbers, 30s plank.",
+        broadcastText: "Weekend discipline separates good intentions from real transformation."
+      }
+    ];
+
+    const WEEKLY_EVENING_GUIDES = [
+      {
+        tipTitle: "Sunday Evening Prep for Monday Success",
+        tipContent: "Review tomorrow's morning guide, fill your water bottle, and set out your workout gear before bed. Ten minutes of evening preparation removes morning hesitation.",
+        actionChallenge: "Drink one glass of water, stretch your calves and hips for 4 minutes, and aim for 7–8 hours of sleep.",
+        broadcastText: "Tomorrow's workout starts tonight. Plan ahead and sleep well."
+      },
+      {
+        tipTitle: "Monday Evening Chest & Shoulder Release",
+        tipContent: "After upper-body pushing, open your chest and front shoulders with a gentle doorway stretch (30 seconds each side) and slow diaphragmatic breathing to calm your nervous system.",
+        actionChallenge: "Include lean protein with dinner and complete 2 minutes of 4-4-4-4 box breathing before sleep.",
+        broadcastText: "Muscles grow when you recover well. Fuel smart and unwind calmly."
+      },
+      {
+        tipTitle: "Tuesday Evening Hydration & Leg Flush",
+        tipContent: "Rehydrate after cardio work and elevate your legs against a wall for 3–5 minutes to ease calf and foot tension. Keep late meals light and balanced with vegetables and protein.",
+        actionChallenge: "Drink 300ml of water early in the evening and finish 5 minutes of hamstring and quad stretches.",
+        broadcastText: "Consistent hydration and light mobility keep your cardio stamina rising."
+      },
+      {
+        tipTitle: "Wednesday Evening Hip & Lower-Back Recovery",
+        tipContent: "Release tight hips from squats and sitting with gentle figure-four stretches and knee-to-chest holds. Move slowly without forcing range of motion.",
+        actionChallenge: "Hold a gentle hip-flexor stretch for 45 seconds per side and step away from screens 30 minutes before bed.",
+        broadcastText: "Protect your joints today so you can train harder tomorrow."
+      },
+      {
+        tipTitle: "Thursday Evening Spine & Posture Decompression",
+        tipContent: "Reset your upper back and neck after a full day using slow chin tucks, seated torso twists, and child's pose breathing. Let your shoulders drop away from your ears.",
+        actionChallenge: "Complete 6 minutes of gentle evening stretching and note one training win from today.",
+        broadcastText: "Small daily recovery habits build resilient strength for years."
+      },
+      {
+        tipTitle: "Friday Evening Mindset & Nutrition Check",
+        tipContent: "Celebrate your weekday consistency without losing balance over the weekend. Choose whole-food protein, plenty of water, and restful sleep so you wake up sharp on Saturday.",
+        actionChallenge: "Drink a glass of water before dinner and take a calm 10-minute post-meal walk.",
+        broadcastText: "Balance beats extremes. Enjoy your evening and protect your progress."
+      },
+      {
+        tipTitle: "Saturday Evening Deep Recovery & Reflection",
+        tipContent: "Slow down tonight with extended stretching, warm hydration, and honest reflection on which exercise felt strongest this week and which form cue you want to sharpen next week.",
+        actionChallenge: "Do 5 minutes of full-body stretching and 3 minutes of calm nasal breathing before bed.",
+        broadcastText: "Reflect, recover, and reset. You earned a strong night of rest."
+      }
+    ];
+
     scheduleDailyEmails(
       morningHour,
       morningMinute,
       async (session) => {
-        const tips = loadSquadTips();
-        const latest = tips[0];
+        const dayIdx = new Date().getUTCDay();
         if (session === 'evening') {
-          return {
-            tipTitle: "Evening Mobility, Hydration & Recovery Reset",
-            tipContent:
-              "Spend 6–8 minutes releasing your hips, hamstrings, and lower back after today's work. Pair calm nasal breathing with a light high-protein evening meal and put screens away 30 minutes before sleep so your muscles actually rebuild overnight.",
-            actionChallenge:
-              "Drink one glass of water, complete 2 minutes of slow box breathing (4-4-4-4), and plan tomorrow's workout time before bed.",
-            broadcastText:
-              "Consistency is won in the evening. Stretch gently, refuel smart, sleep deep, and wake up ready to train.",
-          };
+          return WEEKLY_EVENING_GUIDES[dayIdx] || WEEKLY_EVENING_GUIDES[0];
         }
-        return {
-          tipTitle: latest?.topic || "Morning Strength Form & Energy Activation",
-          tipContent: latest
-            ? `${latest.workoutTip} Nutrition focus: ${latest.nutritionSwap}`
-            : "Start with 5 minutes of joint mobility and crisp bodyweight reps. Keep a steady 3-second lowering tempo on every movement and prioritize protein and water early.",
-          actionChallenge:
-            latest?.actionChallenge || "Drink 500ml of water right now and complete 3 sets of 12 controlled bodyweight squats.",
-          broadcastText:
-            latest?.broadcastReadyText || "Strong mornings build unstoppable habits. Move with discipline today.",
-        };
+        return WEEKLY_MORNING_GUIDES[dayIdx] || WEEKLY_MORNING_GUIDES[0];
       },
       eveningHour,
       eveningMinute
     );
     console.log(
-      `⏰ Twice-daily automated email cron initialized for ${String(morningHour).padStart(2, '0')}:${String(morningMinute).padStart(2, '0')} & ${String(eveningHour).padStart(2, '0')}:${String(eveningMinute).padStart(2, '0')} UTC`
+      `⏰ Twice-daily automated 7-day fitness guide emails initialized for ${String(morningHour).padStart(2, '0')}:${String(morningMinute).padStart(2, '0')} & ${String(eveningHour).padStart(2, '0')}:${String(eveningMinute).padStart(2, '0')} UTC`
     );
   } catch (schedErr: any) {
     console.warn("Scheduler startup warning:", schedErr.message);

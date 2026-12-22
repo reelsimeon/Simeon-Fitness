@@ -93,9 +93,14 @@ export function extractEmail(contact?: string): string | null {
   return match ? match[0].toLowerCase().trim() : null;
 }
 
+function isStrictEmail(val?: string): boolean {
+  if (!val) return false;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val.trim());
+}
+
 /**
  * Load email members from file AND sync new entries from registered_athletes.json.
- * Only writes to disk when new entries are merged to avoid unnecessary sync I/O.
+ * Only writes to disk when new entries are merged or invalid entries are pruned.
  */
 export function loadEmailMembers(): ScheduledMember[] {
   ensureDataDir();
@@ -109,11 +114,13 @@ export function loadEmailMembers(): ScheduledMember[] {
       const parsed: ScheduledMember[] = JSON.parse(content);
       if (Array.isArray(parsed)) {
         parsed.forEach((m) => {
-          if (m.email) {
-            const normalized = m.email.toLowerCase().trim();
-            if (normalized !== m.email) dirty = true;
-            membersMap.set(normalized, { ...m, email: normalized });
+          const normalized = (m?.email || '').toLowerCase().trim();
+          if (!isStrictEmail(normalized)) {
+            dirty = true;
+            return;
           }
+          if (normalized !== m.email) dirty = true;
+          membersMap.set(normalized, { ...m, email: normalized });
         });
       }
     } catch (e) {
@@ -129,7 +136,7 @@ export function loadEmailMembers(): ScheduledMember[] {
       if (Array.isArray(athletes)) {
         athletes.forEach((ath: any) => {
           const email = extractEmail(ath.contact);
-          if (email && !membersMap.has(email)) {
+          if (email && isStrictEmail(email) && !membersMap.has(email)) {
             membersMap.set(email, {
               id: ath.id || `ath_${Date.now()}`,
               name: ath.name || 'Simeon Fitness Member',
@@ -146,7 +153,7 @@ export function loadEmailMembers(): ScheduledMember[] {
     }
   }
 
-  // 3. Ensure Coach Simeon's verified email is always enrolled on the active subscriber roster
+  // 3. Ensure Coach Simeon's verified email addresses are enrolled (strictly validated)
   const coachEmails = [
     process.env.COACH_ADMIN_EMAIL,
     process.env.GMAIL_ADDRESS,
@@ -155,8 +162,8 @@ export function loadEmailMembers(): ScheduledMember[] {
   ].filter(Boolean) as string[];
 
   coachEmails.forEach((cEmail) => {
-    const normalized = cEmail.toLowerCase().trim();
-    if (normalized && !normalized.includes('YOUR_') && !membersMap.has(normalized)) {
+    const normalized = cEmail.toLowerCase().trim().replace(/^["']|["']$/g, '');
+    if (isStrictEmail(normalized) && !normalized.includes('YOUR_') && !membersMap.has(normalized)) {
       membersMap.set(normalized, {
         id: `coach_${normalized.replace(/[^a-z0-9]/g, '_')}`,
         name: 'Coach Simeon',
@@ -200,6 +207,9 @@ export function addOrUpdateMember(
   subscribedToDaily: boolean = true
 ): ScheduledMember {
   const normalizedEmail = email.toLowerCase().trim();
+  if (!isStrictEmail(normalizedEmail)) {
+    throw new Error('A valid email address is required.');
+  }
   const members = loadEmailMembers();
   const existingIndex = members.findIndex(
     (m) => m.id === memberId || m.email.toLowerCase().trim() === normalizedEmail
