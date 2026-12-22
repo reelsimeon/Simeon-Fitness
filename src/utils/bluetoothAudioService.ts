@@ -1,5 +1,5 @@
 import { BluetoothEyewearState, WorkoutMusicTrack } from '../types';
-import { speakWithNigerianVoice } from './nigerianVoiceCoach';
+import { speakWithNigerianVoice, stopNigerianSpeech } from './nigerianVoiceCoach';
 
 export const WORKOUT_TRACKS: WorkoutMusicTrack[] = [
   {
@@ -100,7 +100,13 @@ class BluetoothAudioEngine {
   }
 
   private notify() {
-    this.listeners.forEach(l => l(this.state, this.isPlaying, WORKOUT_TRACKS[this.currentTrackIndex]));
+    this.listeners.forEach(l => {
+      try {
+        l(this.state, this.isPlaying, WORKOUT_TRACKS[this.currentTrackIndex]);
+      } catch (err) {
+        console.warn('Bluetooth audio listener error:', err);
+      }
+    });
     try {
       localStorage.setItem('simeon_bluetooth_eyewear_state', JSON.stringify({
         deviceName: this.state.deviceName,
@@ -199,6 +205,7 @@ class BluetoothAudioEngine {
     this.state.isConnected = false;
     this.stopMusic();
     this.stopAmbientMic();
+    stopNigerianSpeech();
     this.notify();
   }
 
@@ -393,12 +400,13 @@ class BluetoothAudioEngine {
     }
   }
 
-  // Voice Prompts inside Eyewear with Coach Simeon's Nigerian Male Voice
+  // Voice Prompts inside Eyewear with Coach Simeon's Gemini Male Voice
   public speakInEyewear(phrase: string) {
     if (!this.state.simulatedVoiceCoach) return;
     speakWithNigerianVoice(phrase, {
-      volumeMultiplier: (this.state.volume / 100) * 1.2,
-      addNaijaInflection: false
+      volumeMultiplier: Math.min(1.0, this.state.volume / 100),
+      addNaijaInflection: false,
+      voice: 'Charon'
     });
   }
 

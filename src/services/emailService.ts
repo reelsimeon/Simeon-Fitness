@@ -30,54 +30,107 @@ const CONFIG_FILE = path.join(DATA_DIR, 'email_config.json');
 
 let transporter: nodemailer.Transporter | null = null;
 let currentConfig: EmailConfig | null = null;
+let cachedSavedConfig: Partial<EmailConfig> | null = null;
+
+function escapeHtml(value: string): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function getAppUrl(): string {
+  const configured = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+  if (configured && configured.startsWith('http') && !configured.includes('MY_APP_URL')) {
+    return configured;
+  }
+  return 'https://simeonfitness.ai.studio';
+}
+
+function cleanSecretValue(val?: string): string {
+  if (!val) return '';
+  return val.trim().replace(/^["']|["']$/g, '').trim();
+}
+
+function cleanAppPassword(val?: string): string {
+  return cleanSecretValue(val).replace(/\s+/g, '');
+}
 
 /**
- * Load saved email config from data/email_config.json
+ * Load saved email config from data/email_config.json (cached in memory)
  */
-export function loadSavedEmailConfig(): Partial<EmailConfig> {
+export function loadSavedEmailConfig(forceRefresh = false): Partial<EmailConfig> {
+  if (!forceRefresh && cachedSavedConfig) {
+    return cachedSavedConfig;
+  }
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
     if (fs.existsSync(CONFIG_FILE)) {
       const content = fs.readFileSync(CONFIG_FILE, 'utf-8');
-      return JSON.parse(content);
+      cachedSavedConfig = JSON.parse(content);
+      return cachedSavedConfig || {};
     }
   } catch (err) {
     console.error('Error loading saved email config:', err);
   }
-  return {};
+  cachedSavedConfig = {};
+  return cachedSavedConfig;
 }
 
 /**
- * Persist email config to data/email_config.json
+ * Persist email config to data/email_config.json and refresh cache
  */
 export function saveSavedEmailConfig(config: Partial<EmailConfig>): void {
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
-    const existing = loadSavedEmailConfig();
-    const merged = { ...existing, ...config };
+    const existing = loadSavedEmailConfig(true);
+    const merged: Partial<EmailConfig> = {
+      ...existing,
+      ...(config.gmailAddress ? { gmailAddress: cleanSecretValue(config.gmailAddress).toLowerCase() } : {}),
+      ...(config.appPassword ? { appPassword: cleanAppPassword(config.appPassword) } : {}),
+      ...(config.clientId ? { clientId: cleanSecretValue(config.clientId) } : {}),
+      ...(config.clientSecret ? { clientSecret: cleanSecretValue(config.clientSecret) } : {}),
+      ...(config.refreshToken ? { refreshToken: cleanSecretValue(config.refreshToken) } : {}),
+    };
     fs.writeFileSync(CONFIG_FILE, JSON.stringify(merged, null, 2), 'utf-8');
+    cachedSavedConfig = merged;
   } catch (err) {
     console.error('Error saving email config:', err);
   }
 }
 
-/**
- * Check if real Gmail credentials are configured
- */
-export function isEmailConfigured(): boolean {
+export function getActiveEmailCredentials(): {
+  gmailAddress: string;
+  appPassword: string;
+  clientId: string;
+  clientSecret: string;
+  refreshToken: string;
+  authType: 'app_password' | 'oauth2' | 'unconfigured';
+} {
   const saved = loadSavedEmailConfig();
-  const email = currentConfig?.gmailAddress || process.env.GMAIL_ADDRESS || saved.gmailAddress || '';
-  const appPass = currentConfig?.appPassword || process.env.GMAIL_APP_PASSWORD || saved.appPassword || '';
-  const clientId = currentConfig?.clientId || process.env.GMAIL_CLIENT_ID || saved.clientId || '';
-  const clientSecret = currentConfig?.clientSecret || process.env.GMAIL_CLIENT_SECRET || saved.clientSecret || '';
-  const refreshToken = currentConfig?.refreshToken || process.env.GMAIL_REFRESH_TOKEN || saved.refreshToken || '';
+  const gmailAddress = cleanSecretValue(
+    currentConfig?.gmailAddress || saved.gmailAddress || process.env.GMAIL_ADDRESS || 'aondoaversimeon2@gmail.com'
+  ).toLowerCase();
+  const appPassword = cleanAppPassword(
+    currentConfig?.appPassword || saved.appPassword || process.env.GMAIL_APP_PASSWORD
+  );
+  const clientId = cleanSecretValue(
+    currentConfig?.clientId || saved.clientId || process.env.GMAIL_CLIENT_ID
+  );
+  const clientSecret = cleanSecretValue(
+    currentConfig?.clientSecret || saved.clientSecret || process.env.GMAIL_CLIENT_SECRET
+  );
+  const refreshToken = cleanSecretValue(
+    currentConfig?.refreshToken || saved.refreshToken || process.env.GMAIL_REFRESH_TOKEN
+  );
 
-  const hasEmail = Boolean(email && email.includes('@') && !email.includes('YOUR_'));
-  const hasAppPass = Boolean(appPass && appPass.trim().length > 6 && !appPass.includes('YOUR_'));
+  const hasAppPass = Boolean(appPassword && appPassword.length >= 8 && !appPassword.includes('YOUR_'));
   const hasOAuth = Boolean(
     clientId && clientSecret && refreshToken &&
     !clientId.includes('YOUR_') &&
@@ -85,29 +138,85 @@ export function isEmailConfigured(): boolean {
     !refreshToken.includes('YOUR_')
   );
 
-  return hasEmail && (hasAppPass || hasOAuth);
+  return {
+    gmailAddress,
+    appPassword,
+    clientId,
+    clientSecret,
+    refreshToken,
+    authType: hasAppPass ? 'app_password' : (hasOAuth ? 'oauth2' : 'unconfigured'),
+  };
 }
 
 /**
- * Verify current email transporter connection
+ * Check if real Gmail credentials are configured
  */
-export async function verifyEmailConnection(): Promise<{ success: boolean; error?: string }> {
-  if (!transporter) {
-    initializeEmailService();
+export function isEmailConfigured(): boolean {
+  const creds = getActiveEmailCredentials();
+  const hasEmail = Boolean(creds.gmailAddress && creds.gmailAddress.includes('@') && !creds.gmailAddress.includes('YOUR_'));
+  return hasEmail && creds.authType !== 'unconfigured';
+}
+
+function formatSmtpError(err: any): string {
+  const msg = String(err?.message || 'SMTP Authentication failed.');
+  if (msg.includes('535') || msg.includes('Username and Password not accepted') || msg.includes('Invalid login')) {
+    return 'Gmail rejected the sign-in. Turn on 2-Step Verification on your Google account, generate a 16-character App Password, and paste it without extra characters.';
   }
-  if (!transporter || !isEmailConfigured()) {
-    return {
-      success: false,
-      error: 'Gmail credentials not configured. Please supply your Gmail address and 16-character App Password.',
-    };
+  if (msg.includes('ECONNECTION') || msg.includes('ETIMEDOUT')) {
+    return 'Could not reach Gmail SMTP server. Check network connectivity and try again.';
   }
+  return msg;
+}
+
+/**
+ * Verify current or supplied email transporter connection
+ */
+export async function verifyEmailConnection(
+  overrideConfig?: Partial<EmailConfig>
+): Promise<{ success: boolean; activeAccount?: string; error?: string }> {
+  const creds = getActiveEmailCredentials();
+  const testEmail = cleanSecretValue(overrideConfig?.gmailAddress || creds.gmailAddress).toLowerCase();
+  const testAppPass = overrideConfig?.appPassword
+    ? cleanAppPassword(overrideConfig.appPassword)
+    : creds.appPassword;
+
+  let targetTransporter = transporter;
+  if (overrideConfig?.gmailAddress || overrideConfig?.appPassword) {
+    if (!testEmail || !testEmail.includes('@') || !testAppPass || testAppPass.length < 8) {
+      return {
+        success: false,
+        activeAccount: testEmail || undefined,
+        error: 'Enter a valid Gmail address and a 16-character Google App Password.',
+      };
+    }
+    targetTransporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: {
+        user: testEmail,
+        pass: testAppPass,
+      },
+    });
+  } else {
+    if (!targetTransporter) {
+      targetTransporter = initializeEmailService();
+    }
+    if (!targetTransporter || !isEmailConfigured()) {
+      return {
+        success: false,
+        activeAccount: testEmail || undefined,
+        error: 'Gmail credentials not configured yet. Add GMAIL_ADDRESS and a 16-character GMAIL_APP_PASSWORD in Secrets or save them below.',
+      };
+    }
+  }
+
   try {
-    await transporter.verify();
-    return { success: true };
+    await targetTransporter.verify();
+    return { success: true, activeAccount: testEmail };
   } catch (err: any) {
     return {
       success: false,
-      error: err?.message || 'SMTP Authentication failed. Please check your App Password.',
+      activeAccount: testEmail || undefined,
+      error: formatSmtpError(err),
     };
   }
 }
@@ -116,13 +225,23 @@ export async function verifyEmailConnection(): Promise<{ success: boolean; error
  * Initialize Nodemailer transporter with Gmail App Password or OAuth2
  */
 export function initializeEmailService(config?: Partial<EmailConfig>): nodemailer.Transporter | null {
-  const saved = loadSavedEmailConfig();
+  const saved = loadSavedEmailConfig(true);
 
-  const gmailAddress = config?.gmailAddress || process.env.GMAIL_ADDRESS || saved.gmailAddress || 'aondoaversimeon2@gmail.com';
-  const appPassword = config?.appPassword || process.env.GMAIL_APP_PASSWORD || saved.appPassword;
-  const clientId = config?.clientId || process.env.GMAIL_CLIENT_ID || saved.clientId;
-  const clientSecret = config?.clientSecret || process.env.GMAIL_CLIENT_SECRET || saved.clientSecret;
-  const refreshToken = config?.refreshToken || process.env.GMAIL_REFRESH_TOKEN || saved.refreshToken;
+  const gmailAddress = cleanSecretValue(
+    config?.gmailAddress || saved.gmailAddress || process.env.GMAIL_ADDRESS || 'aondoaversimeon2@gmail.com'
+  ).toLowerCase();
+  const appPassword = cleanAppPassword(
+    config?.appPassword || saved.appPassword || process.env.GMAIL_APP_PASSWORD
+  );
+  const clientId = cleanSecretValue(
+    config?.clientId || saved.clientId || process.env.GMAIL_CLIENT_ID
+  );
+  const clientSecret = cleanSecretValue(
+    config?.clientSecret || saved.clientSecret || process.env.GMAIL_CLIENT_SECRET
+  );
+  const refreshToken = cleanSecretValue(
+    config?.refreshToken || saved.refreshToken || process.env.GMAIL_REFRESH_TOKEN
+  );
 
   currentConfig = {
     gmailAddress,
@@ -132,13 +251,15 @@ export function initializeEmailService(config?: Partial<EmailConfig>): nodemaile
     refreshToken,
   };
 
-  // Option 1: App Password (easiest & most reliable for personal Gmail accounts)
-  if (appPassword && appPassword.trim() && !appPassword.includes('YOUR_')) {
+  // Option 1: App Password (most reliable for personal Gmail accounts & twice-daily cron)
+  if (appPassword && appPassword.length >= 8 && !appPassword.includes('YOUR_')) {
     transporter = nodemailer.createTransport({
       service: 'gmail',
+      pool: true,
+      maxConnections: 3,
       auth: {
         user: gmailAddress,
-        pass: appPassword.trim().replace(/\s+/g, ''), // Strip spaces from Google 16-char password
+        pass: appPassword,
       },
     });
     console.log('✅ Email service initialized with Gmail App Password for:', gmailAddress);
@@ -149,10 +270,13 @@ export function initializeEmailService(config?: Partial<EmailConfig>): nodemaile
   if (
     clientId && clientSecret && refreshToken &&
     !clientId.includes('YOUR_') &&
+    !clientSecret.includes('YOUR_') &&
     !refreshToken.includes('YOUR_')
   ) {
     transporter = nodemailer.createTransport({
       service: 'gmail',
+      pool: true,
+      maxConnections: 3,
       auth: {
         type: 'OAuth2',
         user: gmailAddress,
@@ -166,15 +290,17 @@ export function initializeEmailService(config?: Partial<EmailConfig>): nodemaile
   }
 
   // Not yet configured with live secrets
-  console.log('ℹ️ Email service running in simulation mode (real Gmail credentials pending in Settings)');
+  transporter = null;
+  console.log('ℹ️ Email service running in preview mode (add GMAIL_ADDRESS and GMAIL_APP_PASSWORD for live delivery)');
   return null;
 }
 
 /**
- * Send a single email (with live or simulation fallback)
+ * Send a single email (with live or preview fallback)
  */
 export async function sendEmail(options: EmailOptions): Promise<EmailSendResult> {
-  const fromAddress = process.env.GMAIL_ADDRESS || currentConfig?.gmailAddress || 'coach.simeon@gmail.com';
+  const creds = getActiveEmailCredentials();
+  const fromAddress = creds.gmailAddress || 'aondoaversimeon2@gmail.com';
   const toRecipient = Array.isArray(options.to) ? options.to.join(', ') : options.to;
 
   // If real transporter is active, send live
@@ -185,14 +311,14 @@ export async function sendEmail(options: EmailOptions): Promise<EmailSendResult>
   if (transporter && isEmailConfigured()) {
     try {
       const info = await transporter.sendMail({
-        from: `Coach Simeon • Simeon Fitness Pro <${fromAddress}>`,
+        from: `Simeon Fitness App <${fromAddress}>`,
         to: options.to,
         subject: options.subject,
         html: options.html,
-        text: options.text || options.html.replace(/<[^>]*>/g, ''),
+        text: options.text || options.html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(),
         headers: {
-          'X-Mailer': 'Simeon Fitness Pro',
-          'X-Service': 'Fitness Tips Broadcaster',
+          'X-Mailer': 'Simeon Fitness App',
+          'X-Service': 'Automated Coaching Dispatch',
         },
       });
 
@@ -269,178 +395,118 @@ export async function sendBulkEmails(
 }
 
 /**
- * Build HTML email template for daily fitness tip
+ * Build HTML email template for twice-daily fitness tip (morning or evening edition)
  */
 export function buildDailyTipEmail(
   subscriberName: string,
   tipTitle: string,
   tipContent: string,
   actionChallenge: string,
-  broadcastText: string
+  broadcastText: string,
+  session: 'morning' | 'evening' = 'morning'
 ): string {
+  const safeName = escapeHtml(subscriberName || 'Member');
+  const safeTitle = escapeHtml(tipTitle);
+  const safeContent = escapeHtml(tipContent);
+  const safeChallenge = escapeHtml(actionChallenge);
+  const safeBroadcast = escapeHtml(broadcastText);
+  const appUrl = getAppUrl();
+
+  const isEvening = session === 'evening';
+  const greeting = isEvening ? `Good evening, ${safeName}` : `Good morning, ${safeName}`;
+  const editionBadge = isEvening ? 'EVENING RECOVERY &amp; MINDSET BRIEF' : 'MORNING TRAINING &amp; ENERGY BRIEF';
+  const headerGradient = isEvening
+    ? 'linear-gradient(135deg, #0f172a 0%, #1e293b 65%, #334155 100%)'
+    : 'linear-gradient(135deg, #0f172a 0%, #1c1917 60%, #9a3412 100%)';
+  const accentColor = isEvening ? '#38bdf8' : '#f97316';
+  const accentSoftBg = isEvening ? '#f0f9ff' : '#fff7ed';
+  const accentBorder = isEvening ? '#0284c7' : '#ea580c';
+  const challengeLabel = isEvening ? "Tonight's Recovery Action" : "Today's Action Challenge";
+  const footerNote = isEvening
+    ? 'You receive two coaching emails daily from Simeon Fitness App: Morning (06:00) and Evening (18:00).'
+    : 'You receive two coaching emails daily from Simeon Fitness App: Morning (06:00) and Evening (18:00).';
+
   return `
     <!DOCTYPE html>
     <html lang="en">
     <head>
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <title>Simeon Fitness - Daily Tip</title>
-      <style>
-        body {
-          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;
-          line-height: 1.6;
-          color: #1f2937;
-          background-color: #f9fafb;
-          margin: 0;
-          padding: 0;
-        }
-        .container {
-          max-width: 600px;
-          margin: 0 auto;
-          background-color: #ffffff;
-          border-radius: 16px;
-          overflow: hidden;
-          box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-        }
-        .header {
-          background: linear-gradient(135deg, #f97316 0%, #fb923c 100%);
-          color: white;
-          padding: 40px 20px;
-          text-align: center;
-        }
-        .header h1 {
-          margin: 0;
-          font-size: 28px;
-          font-weight: 900;
-          letter-spacing: -0.5px;
-        }
-        .header p {
-          margin: 10px 0 0;
-          font-size: 14px;
-          opacity: 0.95;
-        }
-        .content {
-          padding: 40px 30px;
-        }
-        .greeting {
-          font-size: 16px;
-          font-weight: 600;
-          color: #059669;
-          margin-bottom: 10px;
-        }
-        .tip-title {
-          font-size: 22px;
-          font-weight: 900;
-          color: #1f2937;
-          margin: 20px 0 15px;
-          line-height: 1.3;
-        }
-        .tip-content {
-          background-color: #f0fdf4;
-          border-left: 4px solid #10b981;
-          padding: 15px;
-          margin: 20px 0;
-          border-radius: 8px;
-          font-size: 14px;
-          line-height: 1.7;
-        }
-        .action-challenge {
-          background-color: #fef3c7;
-          border-left: 4px solid #f59e0b;
-          padding: 15px;
-          margin: 20px 0;
-          border-radius: 8px;
-          font-size: 14px;
-          font-weight: 600;
-        }
-        .action-challenge strong {
-          color: #d97706;
-        }
-        .broadcast-section {
-          background-color: #eff6ff;
-          border-left: 4px solid #3b82f6;
-          padding: 15px;
-          margin: 20px 0;
-          border-radius: 8px;
-          font-size: 13px;
-          font-family: 'Monaco', 'Courier New', monospace;
-          white-space: pre-wrap;
-          word-break: break-word;
-          color: #1e40af;
-        }
-        .cta-button {
-          display: inline-block;
-          background-color: #059669;
-          color: white;
-          padding: 12px 30px;
-          border-radius: 8px;
-          text-decoration: none;
-          font-weight: 600;
-          font-size: 14px;
-          margin-top: 20px;
-          text-align: center;
-        }
-        .cta-button:hover {
-          background-color: #047857;
-        }
-        .footer {
-          background-color: #f3f4f6;
-          padding: 20px;
-          text-align: center;
-          font-size: 12px;
-          color: #6b7280;
-          border-top: 1px solid #e5e7eb;
-        }
-        .footer a {
-          color: #f97316;
-          text-decoration: none;
-        }
-        .footer p {
-          margin: 5px 0;
-        }
-        .badge {
-          display: inline-block;
-          background-color: #fef3c7;
-          color: #92400e;
-          padding: 4px 12px;
-          border-radius: 20px;
-          font-size: 12px;
-          font-weight: 600;
-          margin-bottom: 10px;
-        }
-      </style>
+      <title>Simeon Fitness App — ${isEvening ? 'Evening' : 'Morning'} Coaching Tip</title>
     </head>
-    <body>
-      <div class="container">
-        <div class="header">
-          <h1>🇳🇬 SIMEON FITNESS PRO</h1>
-          <p>Your Daily Glow-Up & Power Coaching</p>
-        </div>
-        <div class="content">
-          <div class="greeting">Good morning, ${subscriberName}!</div>
-          <div class="badge">⚡ DAILY TIP FROM COACH SIMEON</div>
-          <h2 class="tip-title">${tipTitle}</h2>
-          <div class="tip-content">
-            <strong>💡 Coach's Insight:</strong><br>
-            ${tipContent}
-          </div>
-          <div class="action-challenge">
-            <strong>🎯 Today's Action Challenge:</strong><br>
-            ${actionChallenge}
-          </div>
-          <div class="broadcast-section">
-            <strong>📱 Share with Your Squad:</strong><br><br>
-${broadcastText}
-          </div>
-          <a href="https://simeonfitness.ai.studio/" class="cta-button">👉 Go to Your Dashboard</a>
-        </div>
-        <div class="footer">
-          <p><strong>Simeon Fitness Pro | Nigeria's #1 Fitness Model Coach</strong></p>
-          <p>💪 Your training streak continues! Keep showing up for yourself.</p>
-          <p><a href="https://simeonfitness.ai.studio/">Web App</a> • <a href="https://wa.me/2348012345678">WhatsApp</a> • <a href="https://t.me/reelsimeon">Telegram</a></p>
-          <p style="margin-top: 15px; border-top: 1px solid #e5e7eb; padding-top: 10px;">© ${new Date().getFullYear()} Simeon Fitness. All rights reserved.</p>
-        </div>
-      </div>
+    <body style="margin:0;padding:24px 12px;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;line-height:1.6;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+        <tr>
+          <td align="center">
+            <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;width:100%;background-color:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 8px 24px rgba(15,23,42,0.08);">
+              <tr>
+                <td style="background:${headerGradient};padding:32px 28px;text-align:left;border-bottom:4px solid ${accentColor};">
+                  <div style="font-size:11px;font-weight:800;letter-spacing:1.8px;text-transform:uppercase;color:${accentColor};margin-bottom:8px;">
+                    ${editionBadge}
+                  </div>
+                  <h1 style="margin:0;font-size:26px;font-weight:900;letter-spacing:-0.5px;color:#ffffff;">
+                    SIMEON FITNESS APP
+                  </h1>
+                  <p style="margin:6px 0 0;font-size:13px;color:#cbd5e1;">
+                    Daily Coaching, Movement Form &amp; Discipline
+                  </p>
+                </td>
+              </tr>
+
+              <tr>
+                <td style="padding:32px 28px;">
+                  <p style="margin:0 0 6px;font-size:14px;font-weight:700;color:${accentBorder};">
+                    ${greeting}
+                  </p>
+                  <h2 style="margin:0 0 18px;font-size:22px;font-weight:800;color:#0f172a;line-height:1.3;">
+                    ${safeTitle}
+                  </h2>
+
+                  <div style="background-color:#f8fafc;border-left:4px solid ${accentBorder};border-radius:8px;padding:18px 20px;margin:0 0 18px;font-size:15px;color:#1e293b;line-height:1.65;">
+                    <div style="font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#64748b;margin-bottom:6px;">
+                      Coach's Guidance
+                    </div>
+                    ${safeContent}
+                  </div>
+
+                  <div style="background-color:${accentSoftBg};border:1px solid ${isEvening ? '#bae6fd' : '#fed7aa'};border-radius:10px;padding:16px 20px;margin:0 0 20px;font-size:14px;color:#0f172a;">
+                    <div style="font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:${accentBorder};margin-bottom:6px;">
+                      ${challengeLabel}
+                    </div>
+                    <strong>${safeChallenge}</strong>
+                  </div>
+
+                  ${safeBroadcast ? `
+                  <div style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px 18px;margin:0 0 24px;font-size:13px;color:#334155;white-space:pre-line;">
+                    <div style="font-size:11px;font-weight:800;letter-spacing:0.8px;text-transform:uppercase;color:#64748b;margin-bottom:4px;">
+                      Daily Takeaway
+                    </div>
+                    ${safeBroadcast}
+                  </div>` : ''}
+
+                  <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:8px 0 6px;">
+                    <tr>
+                      <td style="border-radius:10px;background-color:#0f172a;">
+                        <a href="${escapeHtml(appUrl)}" style="display:inline-block;padding:13px 26px;font-size:14px;font-weight:800;color:#ffffff;text-decoration:none;letter-spacing:0.2px;">
+                          Open Simeon Fitness App &rarr;
+                        </a>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+
+              <tr>
+                <td style="background-color:#f8fafc;border-top:1px solid #e2e8f0;padding:22px 28px;text-align:center;font-size:12px;color:#64748b;">
+                  <p style="margin:0 0 6px;font-weight:700;color:#334155;">Simeon Fitness App &bull; Personal Training &amp; Daily Guide</p>
+                  <p style="margin:0 0 8px;">${footerNote}</p>
+                  <p style="margin:0;color:#94a3b8;">&copy; ${new Date().getFullYear()} Simeon Fitness App. All rights reserved.</p>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
     </body>
     </html>
   `;
@@ -454,85 +520,56 @@ export function buildAdminBroadcastEmail(
   subject: string,
   htmlContent: string
 ): string {
+  const safeName = escapeHtml(subscriberName || 'Member');
+  const safeSubject = escapeHtml(subject);
+  const appUrl = getAppUrl();
+
   return `
     <!DOCTYPE html>
     <html lang="en">
     <head>
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <title>${subject}</title>
-      <style>
-        body {
-          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
-          line-height: 1.6;
-          color: #1f2937;
-          background-color: #f9fafb;
-          margin: 0;
-          padding: 0;
-        }
-        .container {
-          max-width: 600px;
-          margin: 0 auto;
-          background-color: #ffffff;
-          border-radius: 16px;
-          overflow: hidden;
-          box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-        }
-        .header {
-          background: linear-gradient(135deg, #1f2937 0%, #111827 100%);
-          color: white;
-          padding: 30px 20px;
-          text-align: center;
-        }
-        .header h1 {
-          margin: 0;
-          font-size: 24px;
-          font-weight: 900;
-        }
-        .content {
-          padding: 40px 30px;
-        }
-        .greeting {
-          font-size: 16px;
-          font-weight: 600;
-          color: #059669;
-          margin-bottom: 15px;
-        }
-        .subject-line {
-          font-size: 20px;
-          font-weight: 900;
-          color: #1f2937;
-          margin: 20px 0;
-        }
-        .message {
-          font-size: 15px;
-          line-height: 1.8;
-          color: #374151;
-        }
-        .footer {
-          background-color: #f3f4f6;
-          padding: 20px;
-          text-align: center;
-          font-size: 12px;
-          color: #6b7280;
-          border-top: 1px solid #e5e7eb;
-        }
-      </style>
+      <title>${safeSubject}</title>
     </head>
-    <body>
-      <div class="container">
-        <div class="header">
-          <h1>🇳🇬 SIMEON FITNESS PRO</h1>
-        </div>
-        <div class="content">
-          <div class="greeting">Wassup Squad, ${subscriberName}!</div>
-          <div class="subject-line">${subject}</div>
-          <div class="message">${htmlContent}</div>
-        </div>
-        <div class="footer">
-          <p>© ${new Date().getFullYear()} Simeon Fitness. All rights reserved.</p>
-        </div>
-      </div>
+    <body style="margin:0;padding:24px 12px;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;line-height:1.6;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+        <tr>
+          <td align="center">
+            <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;width:100%;background-color:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;">
+              <tr>
+                <td style="background:#0f172a;padding:28px;border-bottom:4px solid #f97316;">
+                  <div style="font-size:11px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;color:#fb923c;margin-bottom:6px;">
+                    COACH UPDATE
+                  </div>
+                  <h1 style="margin:0;font-size:24px;font-weight:900;color:#ffffff;">SIMEON FITNESS APP</h1>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding:32px 28px;">
+                  <p style="margin:0 0 8px;font-size:14px;font-weight:700;color:#ea580c;">Hello, ${safeName}</p>
+                  <h2 style="margin:0 0 18px;font-size:20px;font-weight:800;color:#0f172a;">${safeSubject}</h2>
+                  <div style="font-size:15px;line-height:1.75;color:#334155;">${htmlContent}</div>
+                  <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin-top:24px;">
+                    <tr>
+                      <td style="border-radius:10px;background-color:#ea580c;">
+                        <a href="${escapeHtml(appUrl)}" style="display:inline-block;padding:12px 24px;font-size:14px;font-weight:800;color:#ffffff;text-decoration:none;">
+                          Open Simeon Fitness App &rarr;
+                        </a>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+              <tr>
+                <td style="background-color:#f8fafc;border-top:1px solid #e2e8f0;padding:18px 28px;text-align:center;font-size:12px;color:#64748b;">
+                  <p style="margin:0;">&copy; ${new Date().getFullYear()} Simeon Fitness App. All rights reserved.</p>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
     </body>
     </html>
   `;
@@ -548,12 +585,18 @@ export function buildWelcomeEmail(
   coachWelcomeNote: string,
   quickActionStarter: string
 ): string {
-  const goalLabel = {
-    fat_loss: '🔥 Fat Loss & Flat Belly Definition',
-    muscle_gain: '💪 Muscle Hypertrophy & Athletic Power',
-    stamina: '⚡ Stamina, Speed & Cardio Conditioning',
-    general_health: '❤️ Daily Vitality & Longevity',
-  }[fitnessGoal] || fitnessGoal;
+  const safeName = escapeHtml(memberName || 'Member');
+  const safeLevel = escapeHtml(fitnessLevel || 'Beginner');
+  const safeNote = escapeHtml(coachWelcomeNote);
+  const safeStarter = escapeHtml(quickActionStarter);
+  const appUrl = getAppUrl();
+
+  const goalLabel = escapeHtml({
+    fat_loss: 'Fat Loss & Lean Definition',
+    muscle_gain: 'Muscle Strength & Hypertrophy',
+    stamina: 'Stamina & Cardio Conditioning',
+    general_health: 'Daily Vitality & Mobility',
+  }[fitnessGoal] || fitnessGoal || 'General Fitness');
 
   return `
     <!DOCTYPE html>
@@ -561,169 +604,92 @@ export function buildWelcomeEmail(
     <head>
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <title>Welcome to Coach Simeon's Squad!</title>
-      <style>
-        body {
-          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-          line-height: 1.6;
-          color: #0f172a;
-          background-color: #f8fafc;
-          margin: 0;
-          padding: 0;
-        }
-        .wrapper {
-          max-width: 620px;
-          margin: 20px auto;
-          background-color: #ffffff;
-          border-radius: 18px;
-          overflow: hidden;
-          border: 1px solid #fed7aa;
-          box-shadow: 0 10px 25px -5px rgba(234, 88, 12, 0.15);
-        }
-        .hero {
-          background: linear-gradient(135deg, #ea580c 0%, #c2410c 100%);
-          color: white;
-          padding: 36px 28px;
-          text-align: center;
-        }
-        .hero h1 {
-          margin: 0;
-          font-size: 26px;
-          font-weight: 900;
-          letter-spacing: -0.5px;
-        }
-        .hero p {
-          margin: 8px 0 0;
-          font-size: 14px;
-          color: #ffedd5;
-        }
-        .body-card {
-          padding: 32px 28px;
-        }
-        .badge {
-          display: inline-block;
-          background-color: #ffedd5;
-          color: #c2410c;
-          font-weight: 700;
-          font-size: 12px;
-          padding: 4px 12px;
-          border-radius: 20px;
-          margin-bottom: 16px;
-        }
-        .greeting {
-          font-size: 22px;
-          font-weight: 900;
-          color: #1e293b;
-          margin-bottom: 12px;
-        }
-        .stats-table {
-          width: 100%;
-          border-collapse: collapse;
-          margin: 20px 0;
-          background-color: #fff7ed;
-          border-radius: 12px;
-          overflow: hidden;
-        }
-        .stats-table td {
-          padding: 12px 16px;
-          font-size: 13px;
-          border-bottom: 1px solid #ffedd5;
-        }
-        .stats-table td:first-child {
-          font-weight: 700;
-          color: #9a3412;
-          width: 35%;
-        }
-        .coach-box {
-          background-color: #f0fdf4;
-          border-left: 4px solid #16a34a;
-          padding: 18px;
-          border-radius: 8px;
-          margin: 20px 0;
-          font-size: 14px;
-          line-height: 1.6;
-        }
-        .starter-box {
-          background-color: #fefce8;
-          border-left: 4px solid #eab308;
-          padding: 18px;
-          border-radius: 8px;
-          margin: 20px 0;
-          font-size: 14px;
-          font-weight: 600;
-        }
-        .cta-btn {
-          display: block;
-          background: linear-gradient(135deg, #ea580c 0%, #c2410c 100%);
-          color: white;
-          text-align: center;
-          padding: 14px 24px;
-          border-radius: 12px;
-          text-decoration: none;
-          font-weight: 800;
-          font-size: 15px;
-          margin: 24px 0 12px;
-        }
-        .footer {
-          background-color: #f8fafc;
-          padding: 20px 28px;
-          text-align: center;
-          font-size: 12px;
-          color: #64748b;
-          border-top: 1px solid #e2e8f0;
-        }
-      </style>
+      <title>Welcome to Simeon Fitness App</title>
     </head>
-    <body>
-      <div class="wrapper">
-        <div class="hero">
-          <h1>🇳🇬 SIMEON FITNESS PRO</h1>
-          <p>Under Armour Brand Ambassador & Fitness Coach</p>
-        </div>
-        <div class="body-card">
-          <span class="badge">⚡ OFFICIAL SQUAD MEMBER PASS</span>
-          <div class="greeting">Ẹ Káàbọ̀ to the Squad, ${memberName}! 🔥</div>
-          <p style="color: #475569; font-size: 14px;">
-            Your athlete profile is officially activated on Coach Simeon's training platform. Coach Simeon has locked in your personal regimen.
-          </p>
+    <body style="margin:0;padding:24px 12px;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;line-height:1.6;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+        <tr>
+          <td align="center">
+            <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;width:100%;background-color:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 8px 24px rgba(15,23,42,0.08);">
+              <tr>
+                <td style="background:linear-gradient(135deg,#0f172a 0%,#1e293b 65%,#9a3412 100%);padding:38px 28px;text-align:left;border-bottom:4px solid #f97316;">
+                  <div style="font-size:11px;font-weight:800;letter-spacing:1.8px;text-transform:uppercase;color:#fb923c;margin-bottom:8px;">
+                    WELCOME TO YOUR TRAINING PLAN
+                  </div>
+                  <h1 style="margin:0;font-size:28px;font-weight:900;letter-spacing:-0.5px;color:#ffffff;">
+                    SIMEON FITNESS APP
+                  </h1>
+                  <p style="margin:8px 0 0;font-size:14px;color:#cbd5e1;">
+                    Your athlete profile is active. Let's build lasting discipline.
+                  </p>
+                </td>
+              </tr>
 
-          <table class="stats-table">
-            <tr>
-              <td>Athlete Name</td>
-              <td><strong>${memberName}</strong></td>
-            </tr>
-            <tr>
-              <td>Selected Goal</td>
-              <td><strong>${goalLabel}</strong></td>
-            </tr>
-            <tr>
-              <td>Current Level</td>
-              <td><strong>${fitnessLevel}</strong></td>
-            </tr>
-            <tr>
-              <td>Coach Access</td>
-              <td><strong>Direct AI Coaching + Daily Squad Tips</strong></td>
-            </tr>
-          </table>
+              <tr>
+                <td style="padding:32px 28px;">
+                  <h2 style="margin:0 0 12px;font-size:22px;font-weight:800;color:#0f172a;">
+                    Welcome, ${safeName}.
+                  </h2>
+                  <p style="margin:0 0 22px;font-size:15px;color:#334155;">
+                    Thank you for registering with <strong>Simeon Fitness App</strong>. Your account is ready, and you will automatically receive concise coaching tips in your inbox <strong>twice every day</strong> &mdash; once in the morning to energize your training and once in the evening to support recovery and consistency.
+                  </p>
 
-          <div class="coach-box">
-            <strong style="color: #15803d; font-size: 14px;">💬 Message from Coach Simeon:</strong><br>
-            ${coachWelcomeNote}
-          </div>
+                  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;margin:0 0 22px;">
+                    <tr>
+                      <td style="padding:12px 16px;font-size:13px;font-weight:700;color:#64748b;border-bottom:1px solid #e2e8f0;width:40%;">Member Name</td>
+                      <td style="padding:12px 16px;font-size:13px;font-weight:700;color:#0f172a;border-bottom:1px solid #e2e8f0;">${safeName}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding:12px 16px;font-size:13px;font-weight:700;color:#64748b;border-bottom:1px solid #e2e8f0;">Primary Goal</td>
+                      <td style="padding:12px 16px;font-size:13px;font-weight:700;color:#0f172a;border-bottom:1px solid #e2e8f0;">${goalLabel}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding:12px 16px;font-size:13px;font-weight:700;color:#64748b;border-bottom:1px solid #e2e8f0;">Experience Level</td>
+                      <td style="padding:12px 16px;font-size:13px;font-weight:700;color:#0f172a;border-bottom:1px solid #e2e8f0;">${safeLevel}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding:12px 16px;font-size:13px;font-weight:700;color:#64748b;">Daily Tip Schedule</td>
+                      <td style="padding:12px 16px;font-size:13px;font-weight:700;color:#ea580c;">Morning (06:00) &amp; Evening (18:00)</td>
+                    </tr>
+                  </table>
 
-          <div class="starter-box">
-            <strong style="color: #854d0e;">🎯 Day 1 Action Challenge:</strong><br>
-            ${quickActionStarter}
-          </div>
+                  <div style="background-color:#f8fafc;border-left:4px solid #0f172a;border-radius:8px;padding:16px 20px;margin:0 0 18px;font-size:14px;color:#1e293b;">
+                    <div style="font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#64748b;margin-bottom:6px;">
+                      Message from Coach Simeon
+                    </div>
+                    ${safeNote}
+                  </div>
 
-          <a href="https://simeonfitness.ai.studio/" class="cta-btn">🚀 Open Your Simeon Fitness Dashboard</a>
-        </div>
-        <div class="footer">
-          <p><strong>Coach Simeon Fitness Pro</strong> • Lagos / Abuja / Worldwide</p>
-          <p>You received this email because you registered on the Simeon Fitness app.</p>
-          <p>© ${new Date().getFullYear()} Simeon Fitness Pro. All rights reserved.</p>
-        </div>
-      </div>
+                  <div style="background-color:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:16px 20px;margin:0 0 24px;font-size:14px;color:#0f172a;">
+                    <div style="font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#ea580c;margin-bottom:6px;">
+                      Your Day 1 First Step
+                    </div>
+                    <strong>${safeStarter}</strong>
+                  </div>
+
+                  <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                    <tr>
+                      <td style="border-radius:10px;background-color:#ea580c;">
+                        <a href="${escapeHtml(appUrl)}" style="display:inline-block;padding:14px 28px;font-size:14px;font-weight:800;color:#ffffff;text-decoration:none;">
+                          Start Training Now &rarr;
+                        </a>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+
+              <tr>
+                <td style="background-color:#f8fafc;border-top:1px solid #e2e8f0;padding:22px 28px;text-align:center;font-size:12px;color:#64748b;">
+                  <p style="margin:0 0 6px;font-weight:700;color:#334155;">Simeon Fitness App</p>
+                  <p style="margin:0 0 6px;">You received this welcome email because you registered your profile on Simeon Fitness App.</p>
+                  <p style="margin:0;color:#94a3b8;">&copy; ${new Date().getFullYear()} Simeon Fitness App. All rights reserved.</p>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
     </body>
     </html>
   `;

@@ -106,18 +106,20 @@ export async function sendGmailMessageViaApi(
     return btoa(binString);
   };
 
-  const encodedSubject = `=?utf-8?B?${utf8ToBase64(subject)}?=`;
-  const fromHeader = fromEmail ? `From: Simeon Fitness <${fromEmail}>\r\n` : '';
-  
-  const rawEmail = [
-    fromHeader,
-    `To: ${to}\r\n`,
-    `Subject: ${encodedSubject}\r\n`,
-    'MIME-Version: 1.0\r\n',
-    'Content-Type: text/html; charset=utf-8\r\n',
-    '\r\n',
-    htmlContent
-  ].join('');
+  const wrapBase64 = (b64: string) => b64.replace(/(.{76})/g, '$1\r\n');
+  const encodedSubject = `=?UTF-8?B?${utf8ToBase64(subject)}?=`;
+  const encodedBody = wrapBase64(utf8ToBase64(htmlContent));
+
+  const headers: string[] = [];
+  if (fromEmail) headers.push(`From: Simeon Fitness App <${fromEmail}>`);
+  headers.push(`To: ${to}`);
+  headers.push(`Subject: ${encodedSubject}`);
+  headers.push(`Date: ${new Date().toUTCString()}`);
+  headers.push('MIME-Version: 1.0');
+  headers.push('Content-Type: text/html; charset="UTF-8"');
+  headers.push('Content-Transfer-Encoding: base64');
+
+  const rawEmail = `${headers.join('\r\n')}\r\n\r\n${encodedBody}`;
 
   // Base64URL encoding (RFC 4648 §5)
   const base64Url = utf8ToBase64(rawEmail)

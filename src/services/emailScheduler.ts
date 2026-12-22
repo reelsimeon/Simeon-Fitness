@@ -16,12 +16,25 @@ const MEMBERS_FILE = path.join(DATA_DIR, 'email_members.json');
 const ATHLETES_FILE = path.join(DATA_DIR, 'registered_athletes.json');
 const EMAIL_LOGS_FILE = path.join(DATA_DIR, 'email_dispatches.json');
 
-let scheduledJob: schedule.Job | null = null;
+let morningJob: schedule.Job | null = null;
+let eveningJob: schedule.Job | null = null;
 let isSchedulerActive = false;
+let morningConfig = { hour: 6, minute: 0 };
+let eveningConfig = { hour: 18, minute: 0 };
+
+export type DailyTipSession = 'morning' | 'evening';
+
+export interface DailyTipPayload {
+  tipTitle: string;
+  tipContent: string;
+  actionChallenge: string;
+  broadcastText: string;
+}
 
 export interface EmailDispatchRecord {
   id: string;
   type: 'welcome' | 'daily_tip' | 'admin_broadcast' | 'test';
+  session?: DailyTipSession;
   subject: string;
   recipientCount: number;
   recipients: string[];
@@ -81,20 +94,28 @@ export function extractEmail(contact?: string): string | null {
 }
 
 /**
- * Load email members from file AND sync from registered_athletes.json
+ * Load email members from file AND sync new entries from registered_athletes.json.
+ * Only writes to disk when new entries are merged to avoid unnecessary sync I/O.
  */
 export function loadEmailMembers(): ScheduledMember[] {
   ensureDataDir();
   const membersMap = new Map<string, ScheduledMember>();
+  let dirty = false;
 
   // 1. Read existing email_members.json
   if (fs.existsSync(MEMBERS_FILE)) {
     try {
       const content = fs.readFileSync(MEMBERS_FILE, 'utf-8');
       const parsed: ScheduledMember[] = JSON.parse(content);
-      parsed.forEach((m) => {
-        if (m.email) membersMap.set(m.email.toLowerCase(), m);
-      });
+      if (Array.isArray(parsed)) {
+        parsed.forEach((m) => {
+          if (m.email) {
+            const normalized = m.email.toLowerCase().trim();
+            if (normalized !== m.email) dirty = true;
+            membersMap.set(normalized, { ...m, email: normalized });
+          }
+        });
+      }
     } catch (e) {
       console.error('Error reading email members file:', e);
     }
@@ -111,11 +132,12 @@ export function loadEmailMembers(): ScheduledMember[] {
           if (email && !membersMap.has(email)) {
             membersMap.set(email, {
               id: ath.id || `ath_${Date.now()}`,
-              name: ath.name || 'Simeon Squad Athlete',
+              name: ath.name || 'Simeon Fitness Member',
               email,
               subscribedToDaily: true,
               joinedAt: ath.joinedAt || new Date().toISOString(),
             });
+            dirty = true;
           }
         });
       }
@@ -134,22 +156,24 @@ export function loadEmailMembers(): ScheduledMember[] {
 
   coachEmails.forEach((cEmail) => {
     const normalized = cEmail.toLowerCase().trim();
-    if (!membersMap.has(normalized)) {
+    if (normalized && !normalized.includes('YOUR_') && !membersMap.has(normalized)) {
       membersMap.set(normalized, {
         id: `coach_${normalized.replace(/[^a-z0-9]/g, '_')}`,
-        name: 'Coach Simeon (Head Coach)',
+        name: 'Coach Simeon',
         email: normalized,
         subscribedToDaily: true,
         joinedAt: new Date().toISOString(),
       });
+      dirty = true;
     }
   });
 
   const result = Array.from(membersMap.values());
-  // Save merged state
-  try {
-    fs.writeFileSync(MEMBERS_FILE, JSON.stringify(result, null, 2), 'utf-8');
-  } catch {}
+  if (dirty) {
+    try {
+      fs.writeFileSync(MEMBERS_FILE, JSON.stringify(result, null, 2), 'utf-8');
+    } catch {}
+  }
 
   return result;
 }
@@ -175,21 +199,24 @@ export function addOrUpdateMember(
   email: string,
   subscribedToDaily: boolean = true
 ): ScheduledMember {
+  const normalizedEmail = email.toLowerCase().trim();
   const members = loadEmailMembers();
-  const existingIndex = members.findIndex((m) => m.id === memberId || m.email === email);
+  const existingIndex = members.findIndex(
+    (m) => m.id === memberId || m.email.toLowerCase().trim() === normalizedEmail
+  );
 
   if (existingIndex >= 0) {
     members[existingIndex] = {
       ...members[existingIndex],
-      name,
-      email,
+      name: name.trim() || members[existingIndex].name,
+      email: normalizedEmail,
       subscribedToDaily,
     };
   } else {
     members.push({
       id: memberId,
-      name,
-      email,
+      name: name.trim() || 'Simeon Fitness Member',
+      email: normalizedEmail,
       subscribedToDaily,
       joinedAt: new Date().toISOString(),
     });
@@ -203,11 +230,15 @@ export function addOrUpdateMember(
  * Remove a member from email list
  */
 export function removeMember(email: string): boolean {
+  const normalizedEmail = email.toLowerCase().trim();
   let members = loadEmailMembers();
   const originalLength = members.length;
-  members = members.filter((m) => m.email !== email);
-  saveEmailMembers(members);
-  return members.length < originalLength;
+  members = members.filter((m) => m.email.toLowerCase().trim() !== normalizedEmail);
+  if (members.length < originalLength) {
+    saveEmailMembers(members);
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -218,95 +249,128 @@ export function getSubscribedMembers(): string[] {
   return members.filter((m) => m.subscribedToDaily).map((m) => m.email);
 }
 
-/**
- * Schedule daily fitness tips email
- */
-export function scheduleDailyEmails(
-  hour: number = 6,
-  minute: number = 0,
-  emailCallback: () => Promise<{ tipTitle: string; tipContent: string; actionChallenge: string; broadcastText: string }>
-): schedule.Job {
-  // Cancel previous job if exists
-  if (scheduledJob) {
-    scheduledJob.cancel();
-    isSchedulerActive = false;
-  }
+function formatTime(hour: number, minute: number): string {
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
 
-  // Schedule at specific time every day
-  scheduledJob = schedule.scheduleJob(`${minute} ${hour} * * *`, async () => {
-    console.log(`\n📧 Starting scheduled daily email broadcast at ${hour}:${String(minute).padStart(2, '0')}...`);
+async function runScheduledSession(
+  session: DailyTipSession,
+  emailCallback: (session: DailyTipSession) => Promise<DailyTipPayload>
+) {
+  const sessionLabel = session === 'morning' ? 'Morning' : 'Evening';
+  console.log(`\n📧 Starting scheduled ${sessionLabel.toLowerCase()} fitness tip broadcast...`);
 
-    try {
-      const members = loadEmailMembers();
-      const subscribedEmails = members.filter((m) => m.subscribedToDaily).map((m) => ({ email: m.email, name: m.name }));
+  try {
+    const members = loadEmailMembers();
+    const subscribed = members
+      .filter((m) => m.subscribedToDaily && m.email)
+      .map((m) => ({ email: m.email, name: m.name }));
 
-      if (subscribedEmails.length === 0) {
-        console.log('⚠️  No subscribed members with email to send daily tips to.');
-        return;
-      }
+    if (subscribed.length === 0) {
+      console.log(`⚠️ No subscribed members with email for the ${sessionLabel.toLowerCase()} broadcast.`);
+      return;
+    }
 
-      // Get today's fitness tip
-      const tipData = await emailCallback();
+    const tipData = await emailCallback(session);
+    const subject = `Simeon Fitness App — ${sessionLabel} Tip: ${tipData.tipTitle}`;
 
-      // Build email for each member
-      const emailBodies = subscribedEmails.map((member) =>
-        buildDailyTipEmail(
-          member.name,
-          tipData.tipTitle,
-          tipData.tipContent,
-          tipData.actionChallenge,
-          tipData.broadcastText
-        )
+    let totalSuccessful = 0;
+    let totalFailed = 0;
+    const errors: string[] = [];
+
+    for (const member of subscribed) {
+      const html = buildDailyTipEmail(
+        member.name,
+        tipData.tipTitle,
+        tipData.tipContent,
+        tipData.actionChallenge,
+        tipData.broadcastText,
+        session
       );
 
-      // Send bulk emails
-      let totalSuccessful = 0;
-      let totalFailed = 0;
-      const errors: string[] = [];
-
-      for (let i = 0; i < subscribedEmails.length; i++) {
-        const result = await sendBulkEmails(
-          [subscribedEmails[i].email],
-          `🇳🇬 Simeon Fitness - Daily Tip: ${tipData.tipTitle}`,
-          emailBodies[i]
-        );
-        totalSuccessful += result.successful;
-        totalFailed += result.failed;
-        if (result.errors?.length) {
-          errors.push(...result.errors);
-        }
+      const result = await sendBulkEmails([member.email], subject, html, 1);
+      totalSuccessful += result.successful;
+      totalFailed += result.failed;
+      if (result.errors?.length) {
+        errors.push(...result.errors);
       }
-
-      // Record dispatch
-      recordEmailDispatch({
-        id: `disp_${Date.now()}`,
-        type: 'daily_tip',
-        subject: `🇳🇬 Simeon Fitness - Daily Tip: ${tipData.tipTitle}`,
-        recipientCount: subscribedEmails.length,
-        recipients: subscribedEmails.map((m) => m.email),
-        successfulCount: totalSuccessful,
-        failedCount: totalFailed,
-        dispatchedAt: new Date().toISOString(),
-        simulated: totalSuccessful > 0 && errors.length === 0 ? false : true,
-        errors: errors.length > 0 ? errors : undefined,
-      });
-
-      console.log(`✅ Daily email broadcast complete: ${totalSuccessful} sent, ${totalFailed} failed`);
-    } catch (err: any) {
-      console.error('❌ Error during scheduled email broadcast:', err.message);
     }
-  });
 
-  isSchedulerActive = true;
-  console.log(`✅ Daily email scheduled for ${hour}:${String(minute).padStart(2, '0')} UTC`);
-  return scheduledJob;
+    recordEmailDispatch({
+      id: `disp_${session}_${Date.now()}`,
+      type: 'daily_tip',
+      session,
+      subject,
+      recipientCount: subscribed.length,
+      recipients: subscribed.map((m) => m.email),
+      successfulCount: totalSuccessful,
+      failedCount: totalFailed,
+      dispatchedAt: new Date().toISOString(),
+      simulated: !isEmailConfigured(),
+      errors: errors.length > 0 ? errors : undefined,
+    });
+
+    console.log(`✅ ${sessionLabel} email broadcast complete: ${totalSuccessful} sent, ${totalFailed} failed`);
+  } catch (err: any) {
+    console.error(`❌ Error during scheduled ${sessionLabel.toLowerCase()} email broadcast:`, err.message);
+  }
+}
+
+/**
+ * Schedule TWICE-DAILY fitness tip emails (morning & evening)
+ */
+export function scheduleDailyEmails(
+  morningHour: number = 6,
+  morningMinute: number = 0,
+  emailCallback: (session: DailyTipSession) => Promise<DailyTipPayload>,
+  eveningHour: number = 18,
+  eveningMinute: number = 0
+): { morningJob: schedule.Job; eveningJob: schedule.Job } {
+  if (morningJob) {
+    morningJob.cancel();
+    morningJob = null;
+  }
+  if (eveningJob) {
+    eveningJob.cancel();
+    eveningJob = null;
+  }
+
+  morningConfig = {
+    hour: Math.max(0, Math.min(23, Number.isFinite(morningHour) ? morningHour : 6)),
+    minute: Math.max(0, Math.min(59, Number.isFinite(morningMinute) ? morningMinute : 0)),
+  };
+  eveningConfig = {
+    hour: Math.max(0, Math.min(23, Number.isFinite(eveningHour) ? eveningHour : 18)),
+    minute: Math.max(0, Math.min(59, Number.isFinite(eveningMinute) ? eveningMinute : 0)),
+  };
+
+  morningJob = schedule.scheduleJob(
+    `${morningConfig.minute} ${morningConfig.hour} * * *`,
+    () => {
+      void runScheduledSession('morning', emailCallback);
+    }
+  );
+
+  eveningJob = schedule.scheduleJob(
+    `${eveningConfig.minute} ${eveningConfig.hour} * * *`,
+    () => {
+      void runScheduledSession('evening', emailCallback);
+    }
+  );
+
+  isSchedulerActive = Boolean(morningJob && eveningJob);
+  console.log(
+    `✅ Twice-daily fitness tip emails scheduled for ${formatTime(morningConfig.hour, morningConfig.minute)} & ${formatTime(eveningConfig.hour, eveningConfig.minute)} UTC`
+  );
+  return { morningJob, eveningJob };
 }
 
 /**
  * Trigger immediate broadcast to all registered members
  */
 export async function broadcastDailyTipNow(
-  tipData: { tipTitle: string; tipContent: string; actionChallenge: string; broadcastText: string }
+  tipData: DailyTipPayload,
+  session: DailyTipSession = 'morning'
 ): Promise<{
   success: boolean;
   totalSubscribers: number;
@@ -324,10 +388,13 @@ export async function broadcastDailyTipNow(
       totalSubscribers: 0,
       sentCount: 0,
       failedCount: 0,
-      simulated: false,
+      simulated: !isEmailConfigured(),
       recipients: [],
     };
   }
+
+  const sessionLabel = session === 'evening' ? 'Evening' : 'Morning';
+  const subject = `Simeon Fitness App — ${sessionLabel} Tip: ${tipData.tipTitle}`;
 
   let sent = 0;
   let failed = 0;
@@ -339,15 +406,11 @@ export async function broadcastDailyTipNow(
       tipData.tipTitle,
       tipData.tipContent,
       tipData.actionChallenge,
-      tipData.broadcastText
+      tipData.broadcastText,
+      session
     );
 
-    const result = await sendBulkEmails(
-      [target.email],
-      `⚡ [Simeon Squad Drop]: ${tipData.tipTitle}`,
-      html
-    );
-
+    const result = await sendBulkEmails([target.email], subject, html, 1);
     sent += result.successful;
     failed += result.failed;
     if (result.errors?.length) errors.push(...result.errors);
@@ -356,9 +419,10 @@ export async function broadcastDailyTipNow(
   const simulated = !isEmailConfigured();
 
   recordEmailDispatch({
-    id: `disp_manual_${Date.now()}`,
+    id: `disp_manual_${session}_${Date.now()}`,
     type: 'daily_tip',
-    subject: `⚡ [Simeon Squad Drop]: ${tipData.tipTitle}`,
+    session,
+    subject,
     recipientCount: targets.length,
     recipients: targets.map((t) => t.email),
     successfulCount: sent,
@@ -378,25 +442,41 @@ export async function broadcastDailyTipNow(
   };
 }
 
+function getNextIso(job: schedule.Job | null): string | null {
+  if (!job || typeof job.nextInvocation !== 'function') return null;
+  try {
+    const d = job.nextInvocation();
+    return d ? d.toISOString() : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Get scheduler status
+ * Get scheduler status for twice-daily email delivery
  */
 export function getSchedulerStatus() {
-  let nextDate: string | null = null;
-  if (scheduledJob && typeof scheduledJob.nextInvocation === 'function') {
-    try {
-      const d = scheduledJob.nextInvocation();
-      if (d) nextDate = d.toISOString();
-    } catch {}
-  }
+  const nextMorningInvocation = getNextIso(morningJob);
+  const nextEveningInvocation = getNextIso(eveningJob);
+
+  const candidates = [nextMorningInvocation, nextEveningInvocation]
+    .filter((v): v is string => Boolean(v))
+    .sort();
+  const nextInvocation = candidates[0] || null;
 
   const members = loadEmailMembers();
   const subscribed = members.filter((m) => m.subscribedToDaily);
 
   return {
-    isActive: isSchedulerActive && scheduledJob !== null,
-    nextInvocation: nextDate,
+    isActive: isSchedulerActive && (morningJob !== null || eveningJob !== null),
+    frequency: 'Twice daily (morning & evening)',
+    nextInvocation,
+    nextMorningInvocation,
+    nextEveningInvocation,
+    morningSchedule: formatTime(morningConfig.hour, morningConfig.minute),
+    eveningSchedule: formatTime(eveningConfig.hour, eveningConfig.minute),
     totalSubscribers: subscribed.length,
     subscribersList: subscribed.map((s) => ({ name: s.name, email: s.email, joinedAt: s.joinedAt })),
   };
 }
+

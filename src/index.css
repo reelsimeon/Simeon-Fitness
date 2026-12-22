@@ -94,6 +94,22 @@
     inset 0 1.5px 0 rgba(255, 255, 255, 0.95);
 }
 
+.liquid-glass-orange-green {
+  background:
+    radial-gradient(120% 130% at 12% 15%, rgba(249, 115, 22, 0.72) 0%, rgba(234, 88, 12, 0.36) 36%, transparent 66%),
+    radial-gradient(115% 130% at 88% 85%, rgba(16, 185, 129, 0.68) 0%, rgba(5, 150, 105, 0.34) 40%, transparent 70%),
+    linear-gradient(128deg, rgba(15, 23, 42, 0.76) 0%, rgba(28, 25, 23, 0.62) 48%, rgba(6, 78, 59, 0.72) 100%);
+  backdrop-filter: blur(32px) saturate(210%);
+  -webkit-backdrop-filter: blur(32px) saturate(210%);
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  box-shadow:
+    0 22px 50px -16px rgba(15, 23, 42, 0.5),
+    0 8px 28px -12px rgba(249, 115, 22, 0.42),
+    0 8px 28px -12px rgba(16, 185, 129, 0.38),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.52),
+    inset 0 -1.5px 0 rgba(16, 185, 129, 0.25);
+}
+
 @keyframes liquidScreenShimmer {
   0% { transform: translate3d(-135%, 0, 0) skewX(-20deg); opacity: 0.0; }
   20% { opacity: 0.55; }

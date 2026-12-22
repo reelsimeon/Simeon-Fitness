@@ -12,6 +12,7 @@ import {
   buildWelcomeEmail,
   buildPaymentVerifiedAdminEmail,
   verifyEmailConnection,
+  getActiveEmailCredentials,
   saveSavedEmailConfig,
   loadSavedEmailConfig
 } from "./src/services/emailService";
@@ -907,13 +908,13 @@ app.post("/api/athletes/register", async (req, res) => {
         // Automatically enroll into daily email squad
         addOrUpdateMember(athlete.id, athlete.name, userEmail, true);
 
-        const welcomeSubject = `🇳🇬 [Simeon Fitness Pass]: Welcome to the Squad, ${athlete.name}! 🔥`;
+        const welcomeSubject = `Welcome to Simeon Fitness App, ${athlete.name}`;
         const welcomeHtml = buildWelcomeEmail(
           athlete.name,
           athlete.fitnessGoal,
           athlete.fitnessLevel,
-          welcomeNotification?.message || "Welcome to Simeon Fitness Pro! Consistency beats intensity every single day.",
-          welcomeNotification?.quickAction || "Drink 500ml of cold water right now and complete 15 deep bodyweight squats!"
+          welcomeNotification?.message || "Welcome to Simeon Fitness App. Stay consistent, move with controlled form, and track your progress every day.",
+          welcomeNotification?.quickAction || "Drink 500ml of water and complete 15 slow, controlled bodyweight squats today."
         );
 
         welcomeEmailResult = await sendEmail({
@@ -1655,6 +1656,9 @@ Return in clean JSON format:
 
     if (bearerToken && bearerToken !== 'simeon2026') {
       try {
+        const activeSession: 'morning' | 'evening' = new Date().getUTCHours() >= 15 ? 'evening' : 'morning';
+        const sessionLabel = activeSession === 'evening' ? 'Evening' : 'Morning';
+        const subjectLine = `Simeon Fitness App — ${sessionLabel} Tip: ${topic}`;
         const members = loadEmailMembers();
         const subscribers = members.filter(m => m.subscribedToDaily);
         const sentRecipients: string[] = [];
@@ -1668,39 +1672,16 @@ Return in clean JSON format:
               topic,
               `${workoutTip} Nutrition: ${nutritionSwap}`,
               actionChallenge,
-              broadcastReadyText
+              broadcastReadyText,
+              activeSession
             );
 
-            const rawEmail = [
-              `To: ${sub.email}\r\n`,
-              `Subject: =?utf-8?B?${Buffer.from(`🇳🇬 Simeon Fitness: ${topic}`).toString('base64')}?=\r\n`,
-              'MIME-Version: 1.0\r\n',
-              'Content-Type: text/html; charset=utf-8\r\n\r\n',
-              emailHtml
-            ].join('');
-
-            const base64Url = Buffer.from(rawEmail)
-              .toString('base64')
-              .replace(/\+/g, '-')
-              .replace(/\//g, '_')
-              .replace(/=+$/, '');
-
-            const gmailRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
-              method: 'POST',
-              headers: {
-                Authorization: `Bearer ${bearerToken}`,
-                'Content-Type': 'application/json'
-              },
-              body: JSON.stringify({ raw: base64Url })
-            });
-
+            const gmailRes = await sendGmailApiMessage(bearerToken, sub.email, subjectLine, emailHtml);
             if (gmailRes.ok) {
-              const gData: any = await gmailRes.json();
               sentRecipients.push(sub.email);
-              if (gData.id) msgIds.push(gData.id);
+              if (gmailRes.id) msgIds.push(gmailRes.id);
             } else {
-              const errJson: any = await gmailRes.json().catch(() => ({}));
-              failedRecipients.push({ email: sub.email, error: errJson.error?.message || `HTTP ${gmailRes.status}` });
+              failedRecipients.push({ email: sub.email, error: gmailRes.error || 'Gmail send failed' });
             }
           } catch (subErr: any) {
             failedRecipients.push({ email: sub.email, error: subErr.message });
@@ -1710,7 +1691,8 @@ Return in clean JSON format:
         recordEmailDispatch({
           id: `gmail_oauth_${Date.now()}`,
           type: 'daily_tip',
-          subject: `🇳🇬 Simeon Fitness: ${topic}`,
+          session: activeSession,
+          subject: subjectLine,
           recipientCount: subscribers.length,
           recipients: subscribers.map(s => s.email),
           successfulCount: sentRecipients.length,
@@ -1788,9 +1770,52 @@ app.get("/api/notifications", (_req, res) => {
 // EMAIL AUTOMATION & BROADCAST ROUTES
 // ==========================================
 
+// Shared RFC 2822 UTF-8 MIME sender for Gmail REST API (fixes long HTML lines & emoji headers)
+async function sendGmailApiMessage(
+  accessToken: string,
+  toEmail: string,
+  subjectLine: string,
+  htmlContent: string
+): Promise<{ ok: boolean; id?: string; error?: string }> {
+  try {
+    const encodedSubject = `=?UTF-8?B?${Buffer.from(subjectLine, 'utf-8').toString('base64')}?=`;
+    const bodyBase64 = Buffer.from(htmlContent, 'utf-8').toString('base64').replace(/(.{76})/g, '$1\r\n');
+    const rawEmail = [
+      `To: ${toEmail}`,
+      `Subject: ${encodedSubject}`,
+      `Date: ${new Date().toUTCString()}`,
+      'MIME-Version: 1.0',
+      'Content-Type: text/html; charset="UTF-8"',
+      'Content-Transfer-Encoding: base64',
+      '',
+      bodyBase64,
+    ].join('\r\n');
+
+    const base64Url = Buffer.from(rawEmail, 'utf-8').toString('base64url');
+    const gmailRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ raw: base64Url }),
+    });
+
+    if (gmailRes.ok) {
+      const data: any = await gmailRes.json();
+      return { ok: true, id: data?.id };
+    }
+    const errData: any = await gmailRes.json().catch(() => ({}));
+    return { ok: false, error: errData?.error?.message || `Gmail API HTTP ${gmailRes.status}` };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Gmail API network error' };
+  }
+}
+
 // Route: Get Email Service & Scheduler Status
 app.get("/api/email/status", (_req, res) => {
   const configured = isEmailConfigured();
+  const creds = getActiveEmailCredentials();
   const scheduler = getSchedulerStatus();
   const members = loadEmailMembers();
   const athletes = loadAthletes();
@@ -1798,22 +1823,24 @@ app.get("/api/email/status", (_req, res) => {
   
   const athletesWithEmail = athletes.filter(a => extractEmail(a.contact) !== null);
 
-  const authType = process.env.GMAIL_APP_PASSWORD 
-    ? 'app_password' 
-    : (process.env.GMAIL_CLIENT_ID && !process.env.GMAIL_CLIENT_ID.includes('YOUR_') ? 'oauth2' : 'unconfigured');
-
   res.json({
     success: true,
     configured,
-    authType,
-    gmailAddress: process.env.GMAIL_ADDRESS || 'coach.simeon@gmail.com',
-    coachAdminEmail: process.env.COACH_ADMIN_EMAIL || 'aondoaversimeon.business@gmail.com',
+    authType: creds.authType,
+    gmailAddress: creds.gmailAddress || 'aondoaversimeon2@gmail.com',
+    coachAdminEmail: process.env.COACH_ADMIN_EMAIL || 'aondoaversimeon2@gmail.com',
     scheduler: {
       isActive: scheduler.isActive,
       nextInvocation: scheduler.nextInvocation,
-      sendHour: parseInt(process.env.EMAIL_DAILY_SEND_HOUR || '6', 10),
-      sendMinute: parseInt(process.env.EMAIL_DAILY_SEND_MINUTE || '0', 10),
-      frequency: "Daily automated broadcast"
+      nextMorningInvocation: scheduler.nextMorningInvocation,
+      nextEveningInvocation: scheduler.nextEveningInvocation,
+      morningSchedule: scheduler.morningSchedule,
+      eveningSchedule: scheduler.eveningSchedule,
+      sendHour: parseInt(process.env.EMAIL_MORNING_SEND_HOUR || process.env.EMAIL_DAILY_SEND_HOUR || '6', 10),
+      sendMinute: parseInt(process.env.EMAIL_MORNING_SEND_MINUTE || process.env.EMAIL_DAILY_SEND_MINUTE || '0', 10),
+      eveningHour: parseInt(process.env.EMAIL_EVENING_SEND_HOUR || '18', 10),
+      eveningMinute: parseInt(process.env.EMAIL_EVENING_SEND_MINUTE || '0', 10),
+      frequency: scheduler.frequency
     },
     subscribersCount: members.filter(m => m.subscribedToDaily).length,
     registeredAthletesWithEmail: athletesWithEmail.length,
@@ -1833,18 +1860,19 @@ app.post("/api/email/test", async (req, res) => {
     const { targetEmail } = req.body;
     const recipient = targetEmail || process.env.COACH_ADMIN_EMAIL || process.env.GMAIL_ADDRESS || 'aondoaversimeon.business@gmail.com';
 
-    const testSubject = `⚡ [Test Ping]: Coach Simeon Email Automation System Live Check`;
+    const testSubject = `Simeon Fitness App — Email Delivery Check`;
     const testHtml = `
-      <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #fed7aa; border-radius: 12px;">
-        <h2 style="color: #ea580c; margin-top: 0;">🇳🇬 Simeon Fitness Pro • Email Delivery Test</h2>
-        <p>This is a verification test ping from your Simeon Fitness Pro application on Cloud Run.</p>
-        <div style="background-color: #f8fafc; padding: 14px; border-radius: 8px; font-size: 13px;">
-          <strong>Sender:</strong> ${process.env.GMAIL_ADDRESS || 'coach.simeon@gmail.com'}<br>
-          <strong>Configured:</strong> ${isEmailConfigured() ? '✅ Live Gmail Credentials Active' : 'ℹ️ Simulation / Preview Mode'}<br>
-          <strong>Timestamp:</strong> ${new Date().toLocaleString()}
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 28px; border: 1px solid #e2e8f0; border-radius: 14px; background: #ffffff;">
+        <h2 style="color: #0f172a; margin-top: 0; border-bottom: 3px solid #f97316; padding-bottom: 10px;">Simeon Fitness App • Email Delivery Test</h2>
+        <p style="color: #334155;">This is a verification email from your Simeon Fitness App automated coaching service.</p>
+        <div style="background-color: #f8fafc; padding: 14px 16px; border-radius: 8px; font-size: 13px; border: 1px solid #e2e8f0;">
+          <strong>Sender:</strong> ${process.env.GMAIL_ADDRESS || 'aondoaversimeon2@gmail.com'}<br>
+          <strong>Status:</strong> ${isEmailConfigured() ? 'Live Gmail Credentials Active' : 'Preview Mode (add Gmail credentials for live inbox delivery)'}<br>
+          <strong>Schedule:</strong> Morning (06:00 UTC) &amp; Evening (18:00 UTC)<br>
+          <strong>Timestamp:</strong> ${new Date().toUTCString()}
         </div>
         <p style="color: #475569; font-size: 13px; margin-top: 16px;">
-          When an athlete registers on the live app with their email, they will automatically receive their personalized welcome pass, and every morning at 06:00, daily squad workout tips are broadcast to all registered members!
+          Every newly registered member with an email address automatically receives a professional welcome email, followed by twice-daily fitness tips in the morning and evening.
         </p>
       </div>
     `;
@@ -1925,7 +1953,9 @@ app.post("/api/email/deliver-gmail", async (req, res) => {
       });
     }
 
-    const { tipTitle, tipContent, actionChallenge, broadcastText, recipients } = req.body;
+    const { tipTitle, tipContent, actionChallenge, broadcastText, recipients, session } = req.body;
+    const activeSession: 'morning' | 'evening' = session === 'evening' ? 'evening' : (new Date().getUTCHours() >= 15 ? 'evening' : 'morning');
+    const sessionLabel = activeSession === 'evening' ? 'Evening' : 'Morning';
     const members = loadEmailMembers();
     const targetRecipients: string[] = Array.isArray(recipients) && recipients.length > 0
       ? recipients
@@ -1935,62 +1965,36 @@ app.post("/api/email/deliver-gmail", async (req, res) => {
       return res.status(400).json({ success: false, error: "No subscribed email recipients found." });
     }
 
-    const title = tipTitle || "Core Precision & Biomechanics Drop";
-    const content = tipContent || "Focus on 3-second negative descent and controlled core stability.";
-    const challenge = actionChallenge || "Knock out 50 bodyweight squats and hydrate with 3.0L water.";
-    const text = broadcastText || `🇳🇬 *SIMEON FITNESS DAILY POWER DROP*\n${title}\n${content}`;
+    const title = tipTitle || (activeSession === 'evening' ? "Evening Recovery & Mobility Reset" : "Morning Form & Energy Activation");
+    const content = tipContent || "Focus on controlled 3-second lowering tempo, steady breathing, and consistent hydration.";
+    const challenge = actionChallenge || "Complete 3 sets of 12 controlled bodyweight squats and drink 500ml of water.";
+    const text = broadcastText || `${title}\n${content}`;
 
     const successfulRecipients: string[] = [];
     const failedRecipients: { email: string; error: string }[] = [];
     const gmailMessageIds: string[] = [];
 
     for (const toEmail of targetRecipients) {
-      try {
-        const member = members.find(m => m.email.toLowerCase() === toEmail.toLowerCase());
-        const memberName = member?.name || "Simeon Squad Champion";
-        const emailHtml = buildDailyTipEmail(memberName, title, content, challenge, text);
+      const member = members.find(m => m.email.toLowerCase() === toEmail.toLowerCase());
+      const memberName = member?.name || "Member";
+      const emailHtml = buildDailyTipEmail(memberName, title, content, challenge, text, activeSession);
+      const subjectLine = `Simeon Fitness App — ${sessionLabel} Tip: ${title}`;
 
-        const rawEmail = [
-          `To: ${toEmail}\r\n`,
-          `Subject: =?utf-8?B?${Buffer.from(`🇳🇬 Simeon Fitness: ${title}`).toString('base64')}?=\r\n`,
-          'MIME-Version: 1.0\r\n',
-          'Content-Type: text/html; charset=utf-8\r\n\r\n',
-          emailHtml
-        ].join('');
-
-        const base64Url = Buffer.from(rawEmail)
-          .toString('base64')
-          .replace(/\+/g, '-')
-          .replace(/\//g, '_')
-          .replace(/=+$/, '');
-
-        const gmailRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ raw: base64Url })
-        });
-
-        if (gmailRes.ok) {
-          const gData: any = await gmailRes.json();
-          successfulRecipients.push(toEmail);
-          if (gData.id) gmailMessageIds.push(gData.id);
-        } else {
-          const errData: any = await gmailRes.json().catch(() => ({}));
-          const errMsg = errData.error?.message || `HTTP ${gmailRes.status}`;
-          failedRecipients.push({ email: toEmail, error: errMsg });
-        }
-      } catch (err: any) {
-        failedRecipients.push({ email: toEmail, error: err.message });
+      const sendResult = await sendGmailApiMessage(token, toEmail, subjectLine, emailHtml);
+      if (sendResult.ok) {
+        successfulRecipients.push(toEmail);
+        if (sendResult.id) gmailMessageIds.push(sendResult.id);
+      } else {
+        failedRecipients.push({ email: toEmail, error: sendResult.error || 'Gmail delivery failed' });
       }
     }
 
+    const finalSubject = `Simeon Fitness App — ${sessionLabel} Tip: ${title}`;
     recordEmailDispatch({
       id: `live_gmail_${Date.now()}`,
       type: 'daily_tip',
-      subject: `🇳🇬 Simeon Fitness: ${title}`,
+      session: activeSession,
+      subject: finalSubject,
       recipientCount: targetRecipients.length,
       recipients: targetRecipients,
       successfulCount: successfulRecipients.length,
@@ -2026,43 +2030,56 @@ app.post("/api/email/sync", (_req, res) => {
   });
 });
 
-// Route: Get Email Engine Configuration Status
+// Route: Get Email Engine Configuration & Env Readiness Status (never exposes secret values)
 app.get("/api/email/config", (_req, res) => {
-  const saved = loadSavedEmailConfig();
+  const creds = getActiveEmailCredentials();
   const configured = isEmailConfigured();
-  const activeEmail = saved.gmailAddress || process.env.GMAIL_ADDRESS || 'aondoaversimeon2@gmail.com';
-  const hasAppPassword = Boolean(saved.appPassword || process.env.GMAIL_APP_PASSWORD);
+  const hasAppPassword = creds.authType === 'app_password';
+  const hasOAuth = creds.authType === 'oauth2';
 
   res.json({
     success: true,
     isConfigured: configured,
-    activeEmail,
+    activeEmail: creds.gmailAddress || 'aondoaversimeon2@gmail.com',
     hasAppPassword,
+    hasOAuth,
     deliveryMode: configured ? 'live_gmail' : 'simulation',
-    authType: hasAppPassword ? 'app_password' : 'none'
+    authType: creds.authType,
+    envChecklist: {
+      GMAIL_ADDRESS: Boolean(creds.gmailAddress && creds.gmailAddress.includes('@')),
+      GMAIL_APP_PASSWORD: hasAppPassword,
+      EMAIL_MORNING_SEND_HOUR: process.env.EMAIL_MORNING_SEND_HOUR || process.env.EMAIL_DAILY_SEND_HOUR || '6',
+      EMAIL_EVENING_SEND_HOUR: process.env.EMAIL_EVENING_SEND_HOUR || '18',
+      GMAIL_CLIENT_ID: Boolean(creds.clientId && !creds.clientId.includes('YOUR_')),
+      GMAIL_CLIENT_SECRET: Boolean(creds.clientSecret && !creds.clientSecret.includes('YOUR_')),
+      GMAIL_REFRESH_TOKEN: Boolean(creds.refreshToken && !creds.refreshToken.includes('YOUR_')),
+    }
   });
 });
 
 // Route: Update Email Engine Credentials & Verify
 app.post("/api/email/config", async (req, res) => {
   try {
-    const { gmailAddress, appPassword } = req.body;
-    if (!gmailAddress || !gmailAddress.includes('@')) {
+    const { gmailAddress, appPassword } = req.body || {};
+    if (!gmailAddress || !String(gmailAddress).includes('@')) {
       return res.status(400).json({ success: false, error: 'A valid Gmail address is required.' });
     }
 
-    // Save dynamic config
-    const cleanedPassword = appPassword ? appPassword.trim().replace(/\s+/g, '') : undefined;
+    const cleanedEmail = String(gmailAddress).trim().toLowerCase();
+    const cleanedPassword = appPassword ? String(appPassword).trim().replace(/^["']|["']$/g, '').replace(/\s+/g, '') : undefined;
+
     saveSavedEmailConfig({
-      gmailAddress: gmailAddress.trim().toLowerCase(),
+      gmailAddress: cleanedEmail,
       ...(cleanedPassword ? { appPassword: cleanedPassword } : {})
     });
 
-    // Re-initialize transporter
     initializeEmailService();
 
-    // Verify connection if password provided
-    let verifyResult: { success: boolean; error?: string } = { success: false, error: 'No password provided yet' };
+    let verifyResult: { success: boolean; activeAccount?: string; error?: string } = {
+      success: false,
+      activeAccount: cleanedEmail,
+      error: 'Enter your 16-character Gmail App Password to enable live inbox delivery.',
+    };
     if (cleanedPassword || isEmailConfigured()) {
       verifyResult = await verifyEmailConnection();
     }
@@ -2074,10 +2091,10 @@ app.post("/api/email/config", async (req, res) => {
       isConfigured: isNowConfigured,
       verified: verifyResult.success,
       verificationError: verifyResult.error,
-      activeEmail: gmailAddress.trim().toLowerCase(),
-      message: verifyResult.success 
-        ? '✅ Gmail connected & verified! All daily tips will now deliver live to member inboxes.' 
-        : (isNowConfigured ? 'Credentials saved. Verification check failed: ' + verifyResult.error : 'Credentials saved.')
+      activeEmail: cleanedEmail,
+      message: verifyResult.success
+        ? `Gmail connected & verified for ${cleanedEmail}! Welcome emails and twice-daily tips will now send live.`
+        : (isNowConfigured ? `Credentials saved, but Gmail check failed: ${verifyResult.error}` : 'Gmail address saved. Add your 16-character App Password to send live emails.')
     });
   } catch (err: any) {
     console.error("Save email config error:", err);
@@ -2085,9 +2102,17 @@ app.post("/api/email/config", async (req, res) => {
   }
 });
 
-// Route: Test Connection to Gmail SMTP
-app.post("/api/email/verify", async (_req, res) => {
+// Route: Test Connection to Gmail SMTP (supports testing unsaved form inputs too)
+app.post("/api/email/verify", async (req, res) => {
   try {
+    const { gmailAddress, appPassword } = req.body || {};
+    if (gmailAddress || appPassword) {
+      const result = await verifyEmailConnection({
+        gmailAddress: gmailAddress ? String(gmailAddress) : undefined,
+        appPassword: appPassword ? String(appPassword) : undefined,
+      });
+      return res.json(result);
+    }
     initializeEmailService();
     const result = await verifyEmailConnection();
     res.json(result);
@@ -2258,24 +2283,172 @@ app.post("/api/ai/generate-instructor-video", async (req, res) => {
   }
 });
 
+// Dedicated module-scope audio client (v1beta required for gemini-3.8-flash-lite-tts).
+let audioAiClient: GoogleGenAI | null = null;
+function getAudioAi(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey === "MY_GEMINI_API_KEY") {
+    return null;
+  }
+  if (!audioAiClient) {
+    audioAiClient = new GoogleGenAI({
+      apiKey,
+      apiVersion: "v1beta",
+      httpOptions: {
+        headers: {
+          "User-Agent": "aistudio-build",
+        },
+      },
+    } as any);
+  }
+  return audioAiClient;
+}
+
+const ALLOWED_TTS_VOICES = new Set(["Charon", "Fenrir", "Puck", "Kore", "Zephyr"]);
+const SERVER_TTS_CACHE_LIMIT = 50;
+const serverTtsCache = new Map<string, { audioBase64: string; mimeType: string; voice: string }>();
+
+function cacheTtsResult(key: string, value: { audioBase64: string; mimeType: string; voice: string }) {
+  if (serverTtsCache.size >= SERVER_TTS_CACHE_LIMIT) {
+    const oldestKey = serverTtsCache.keys().next().value;
+    if (oldestKey) serverTtsCache.delete(oldestKey);
+  }
+  serverTtsCache.set(key, value);
+}
+
+// Route: Gemini Male Voice Coach TTS (default voice: Charon)
+app.post("/api/ai/tts", async (req, res) => {
+  try {
+    const rawText = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+    if (!rawText) {
+      return res.status(400).json({ success: false, error: "text is required" });
+    }
+    const text = rawText.length > 700 ? `${rawText.slice(0, 697)}...` : rawText;
+
+    const requestedVoice = typeof req.body?.voice === "string" ? req.body.voice.trim() : "Charon";
+    const voice = ALLOWED_TTS_VOICES.has(requestedVoice) ? requestedVoice : "Charon";
+    const style =
+      typeof req.body?.style === "string" && req.body.style.trim()
+        ? req.body.style.trim().slice(0, 180)
+        : "Confident, warm, motivating athletic male fitness coach speaking clearly and naturally";
+
+    const cacheKey = `${voice}|${style}|${text}`;
+    const cached = serverTtsCache.get(cacheKey);
+    if (cached) {
+      return res.json({
+        success: true,
+        cached: true,
+        mimeType: cached.mimeType,
+        voice: cached.voice,
+        audioBase64: cached.audioBase64,
+      });
+    }
+
+    const client = getAudioAi();
+    if (!client) {
+      return res.status(501).json({
+        success: false,
+        error: "GEMINI_API_KEY is not configured for Gemini male voice synthesis.",
+      });
+    }
+
+    const interaction = await client.interactions.create({
+      model: "gemini-3.8-flash-lite-tts",
+      input: [
+        {
+          type: "text",
+          text,
+          annotations: [
+            {
+              type: "speech_metadata",
+              style,
+            },
+          ],
+        },
+      ],
+      response_format: { type: "audio" },
+      generation_config: {
+        speech_config: [
+          {
+            language: "en-US",
+            voice,
+          },
+        ],
+      },
+    } as any);
+
+    const outputAudio = (interaction as any)?.output_audio;
+    if (!outputAudio?.data) {
+      return res.status(502).json({
+        success: false,
+        error: "Gemini TTS returned no audio output.",
+      });
+    }
+
+    const mimeType = outputAudio.mime_type || "audio/wav";
+    cacheTtsResult(cacheKey, { audioBase64: outputAudio.data, mimeType, voice });
+
+    return res.json({
+      success: true,
+      cached: false,
+      mimeType,
+      voice,
+      audioBase64: outputAudio.data,
+    });
+  } catch (err: any) {
+    const status = Number(err?.status || err?.code);
+    const httpStatus = status === 429 || status === 401 || status === 403 || status === 400 ? status : 500;
+    console.warn("Gemini TTS route error:", httpStatus, err?.message || err);
+    return res.status(httpStatus).json({
+      success: false,
+      error: err?.message || "Failed to generate speech with Gemini voice.",
+    });
+  }
+});
+
 // Mount Vite middleware for dev or serve static files in production
 async function startServer() {
-  // Start the background cron scheduler for automated daily tips
+  // Start the background cron scheduler for TWICE-DAILY automated fitness tips
   try {
-    const sendHour = parseInt(process.env.EMAIL_DAILY_SEND_HOUR || '6', 10);
-    const sendMinute = parseInt(process.env.EMAIL_DAILY_SEND_MINUTE || '0', 10);
+    const morningHour = parseInt(process.env.EMAIL_MORNING_SEND_HOUR || process.env.EMAIL_DAILY_SEND_HOUR || '6', 10);
+    const morningMinute = parseInt(process.env.EMAIL_MORNING_SEND_MINUTE || process.env.EMAIL_DAILY_SEND_MINUTE || '0', 10);
+    const eveningHour = parseInt(process.env.EMAIL_EVENING_SEND_HOUR || '18', 10);
+    const eveningMinute = parseInt(process.env.EMAIL_EVENING_SEND_MINUTE || '0', 10);
 
-    scheduleDailyEmails(sendHour, sendMinute, async () => {
-      const tips = loadSquadTips();
-      const latest = tips[0];
-      return {
-        tipTitle: latest?.topic || "Daily Biomechanical Focus & Nutrition",
-        tipContent: latest ? `${latest.workoutTip} Nutrition: ${latest.nutritionSwap}` : "Focus on 3-second negative descent and controlled hydration.",
-        actionChallenge: latest?.actionChallenge || "Drink 3.0L of water and complete 4 sets of 15 bodyweight squats.",
-        broadcastText: latest?.broadcastReadyText || "Stay disciplined with Coach Simeon!"
-      };
-    });
-    console.log(`⏰ Daily automated email cron initialized for ${sendHour}:${String(sendMinute).padStart(2, '0')} UTC`);
+    scheduleDailyEmails(
+      morningHour,
+      morningMinute,
+      async (session) => {
+        const tips = loadSquadTips();
+        const latest = tips[0];
+        if (session === 'evening') {
+          return {
+            tipTitle: "Evening Mobility, Hydration & Recovery Reset",
+            tipContent:
+              "Spend 6–8 minutes releasing your hips, hamstrings, and lower back after today's work. Pair calm nasal breathing with a light high-protein evening meal and put screens away 30 minutes before sleep so your muscles actually rebuild overnight.",
+            actionChallenge:
+              "Drink one glass of water, complete 2 minutes of slow box breathing (4-4-4-4), and plan tomorrow's workout time before bed.",
+            broadcastText:
+              "Consistency is won in the evening. Stretch gently, refuel smart, sleep deep, and wake up ready to train.",
+          };
+        }
+        return {
+          tipTitle: latest?.topic || "Morning Strength Form & Energy Activation",
+          tipContent: latest
+            ? `${latest.workoutTip} Nutrition focus: ${latest.nutritionSwap}`
+            : "Start with 5 minutes of joint mobility and crisp bodyweight reps. Keep a steady 3-second lowering tempo on every movement and prioritize protein and water early.",
+          actionChallenge:
+            latest?.actionChallenge || "Drink 500ml of water right now and complete 3 sets of 12 controlled bodyweight squats.",
+          broadcastText:
+            latest?.broadcastReadyText || "Strong mornings build unstoppable habits. Move with discipline today.",
+        };
+      },
+      eveningHour,
+      eveningMinute
+    );
+    console.log(
+      `⏰ Twice-daily automated email cron initialized for ${String(morningHour).padStart(2, '0')}:${String(morningMinute).padStart(2, '0')} & ${String(eveningHour).padStart(2, '0')}:${String(eveningMinute).padStart(2, '0')} UTC`
+    );
   } catch (schedErr: any) {
     console.warn("Scheduler startup warning:", schedErr.message);
   }

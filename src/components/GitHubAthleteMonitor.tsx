@@ -466,11 +466,11 @@ export function GitHubAthleteMonitor({ onToast, currentProfile }: GitHubAthleteM
       });
       const data = await res.json();
       if (data.success) {
-        setEmailConfigMsg({ type: 'success', text: `✅ SMTP Connected! Live delivery ready via ${data.activeAccount}` });
-        onToast(`SMTP Verified for ${data.activeAccount}!`);
+        setEmailConfigMsg({ type: 'success', text: `SMTP Connected! Live delivery ready via ${data.activeAccount || configGmail.trim() || OWNER_EMAIL}` });
+        onToast(`SMTP Verified for ${data.activeAccount || configGmail.trim() || OWNER_EMAIL}!`);
         loadData();
       } else {
-        setEmailConfigMsg({ type: 'error', text: `✕ SMTP Error: ${data.message || data.error}` });
+        setEmailConfigMsg({ type: 'error', text: `${data.message || data.error || 'Could not verify Gmail SMTP connection.'}` });
       }
     } catch (err: any) {
       setEmailConfigMsg({ type: 'error', text: `✕ Connection error: ${err.message}` });
@@ -1154,7 +1154,7 @@ export function GitHubAthleteMonitor({ onToast, currentProfile }: GitHubAthleteM
               <Clock className="w-4 h-4 text-amber-600" />
             </div>
             <div className="text-sm font-black text-amber-950 mt-1">
-              {emailStatus?.scheduler?.isActive ? 'Active (06:00 UTC)' : 'Running (Daily)'}
+              {emailStatus?.scheduler?.isActive ? 'Active (06:00 & 18:00 UTC)' : 'Running (Twice Daily)'}
             </div>
             <div className="text-[10px] text-slate-500 mt-0.5 truncate">
               {emailStatus?.scheduler?.nextInvocation ? `Next: ${new Date(emailStatus.scheduler.nextInvocation).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Automated Cron Ready'}
@@ -1170,7 +1170,7 @@ export function GitHubAthleteMonitor({ onToast, currentProfile }: GitHubAthleteM
               {emailStatus?.configured ? 'Live Gmail Connected' : 'Simulation & Preview Mode'}
             </div>
             <div className="text-[10px] text-slate-500 mt-0.5 truncate">
-              {emailStatus?.gmailAddress || 'coach.simeon@gmail.com'}
+              {emailStatus?.gmailAddress || 'aondoaversimeon2@gmail.com'}
             </div>
           </div>
 

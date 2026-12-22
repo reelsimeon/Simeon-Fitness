@@ -178,7 +178,7 @@ export function SignUpModal({
                 {currentProfile && !isEditing ? "Simeon's Athlete Pass" : "Join Simeon's Squad"}
               </h3>
               <span className="text-xs text-orange-600 font-bold">
-                AI Welcome Alerts & Daily Squad Tips Active
+                Welcome Email &amp; Twice-Daily Fitness Tips
               </span>
             </div>
           </div>
@@ -231,7 +231,7 @@ export function SignUpModal({
 
             <div className="flex items-center space-x-2 text-[11px] text-orange-300 pt-1">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>Automated daily tips will be sent to your {contact.includes('@') ? 'email inbox' : 'WhatsApp number'}!</span>
+              <span>Automated fitness tips are delivered twice daily (morning &amp; evening) to your {contact.includes('@') ? 'email inbox' : 'saved contact'}!</span>
             </div>
 
             {welcomeEmailStatus && (
@@ -239,13 +239,13 @@ export function SignUpModal({
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                 <div>
                   <div className="font-bold text-emerald-200">
-                    ✉️ Automated Welcome Email Dispatched!
+                    Welcome Email Sent
                   </div>
                   <div className="text-[11px] text-emerald-300/90 mt-0.5">
-                    Delivered to <strong>{welcomeEmailStatus.recipient}</strong>. You are enrolled in the automated daily 06:00 fitness tips broadcast!
+                    Sent to <strong>{welcomeEmailStatus.recipient}</strong>. You are now enrolled for twice-daily fitness tips (06:00 morning &amp; 18:00 evening).
                     {welcomeEmailStatus.simulated && (
                       <span className="ml-1 text-[10px] text-amber-300 font-mono bg-amber-950/60 px-1.5 py-0.5 rounded">
-                        (Live Test / Preview Dispatch)
+                        (Preview Mode — configure Gmail credentials for inbox delivery)
                       </span>
                     )}
                   </div>
@@ -329,7 +329,7 @@ export function SignUpModal({
           /* Sign-Up Form */
           <form onSubmit={handleSubmit} className="space-y-4">
             <p className="text-xs text-slate-500 font-normal leading-relaxed">
-              Sign up with your name and WhatsApp or email. Coach Simeon's AI will automatically send you an instant personal welcome notification, set up your workout schedule, and broadcast daily fitness tips to you!
+              Sign up with your name and email address to automatically receive your Simeon Fitness welcome email plus fitness tips delivered twice a day (morning &amp; evening).
             </p>
 
             {/* Name */}
@@ -361,7 +361,7 @@ export function SignUpModal({
                 className="w-full px-4 py-3 rounded-2xl border border-orange-200 font-medium text-slate-900 focus:ring-2 focus:ring-orange-500 bg-orange-50/20 text-sm"
               />
               <span className="text-[10px] text-slate-400 mt-1 block">
-                Required for automated AI welcome notification and daily squad fitness tips.
+                Enter your email to automatically receive your welcome email and twice-daily coaching tips.
               </span>
             </div>
 
@@ -430,7 +430,7 @@ export function SignUpModal({
 
             <div className="flex items-center justify-center space-x-1.5 text-[11px] text-slate-500 pt-1">
               <Sparkles className="w-3.5 h-3.5 text-orange-500" />
-              <span>Instant AI welcome alert • Automatic daily squad fitness tips</span>
+              <span>Automatic welcome email • Twice-daily fitness tips (morning &amp; evening)</span>
             </div>
           </form>
         )}
