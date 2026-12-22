@@ -94,20 +94,88 @@
     inset 0 1.5px 0 rgba(255, 255, 255, 0.95);
 }
 
+@keyframes liquidOrangeGreenFlow {
+  0% {
+    background-position: 0% 50%, 100% 50%, 0% 50%;
+  }
+  50% {
+    background-position: 18% 32%, 82% 68%, 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%, 100% 50%, 0% 50%;
+  }
+}
+
+@keyframes liquidCausticSweep {
+  0% {
+    transform: translate3d(-140%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.72;
+  }
+  55% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
 .liquid-glass-orange-green {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
   background:
-    radial-gradient(120% 130% at 12% 15%, rgba(249, 115, 22, 0.72) 0%, rgba(234, 88, 12, 0.36) 36%, transparent 66%),
-    radial-gradient(115% 130% at 88% 85%, rgba(16, 185, 129, 0.68) 0%, rgba(5, 150, 105, 0.34) 40%, transparent 70%),
-    linear-gradient(128deg, rgba(15, 23, 42, 0.76) 0%, rgba(28, 25, 23, 0.62) 48%, rgba(6, 78, 59, 0.72) 100%);
-  backdrop-filter: blur(32px) saturate(210%);
-  -webkit-backdrop-filter: blur(32px) saturate(210%);
-  border: 1px solid rgba(255, 255, 255, 0.38);
+    radial-gradient(110% 150% at 8% 12%, rgba(255, 138, 30, 0.92) 0%, rgba(249, 115, 22, 0.72) 28%, rgba(234, 88, 12, 0.25) 58%, transparent 78%),
+    radial-gradient(110% 150% at 94% 88%, rgba(16, 210, 135, 0.9) 0%, rgba(16, 185, 129, 0.68) 30%, rgba(5, 150, 105, 0.26) 60%, transparent 80%),
+    linear-gradient(118deg, rgba(194, 65, 12, 0.88) 0%, rgba(234, 88, 12, 0.68) 26%, rgba(17, 24, 39, 0.46) 50%, rgba(5, 150, 105, 0.72) 76%, rgba(4, 120, 87, 0.92) 100%);
+  background-size: 130% 130%, 130% 130%, 150% 150%;
+  animation: liquidOrangeGreenFlow 12s ease-in-out infinite;
+  backdrop-filter: blur(36px) saturate(230%) contrast(106%);
+  -webkit-backdrop-filter: blur(36px) saturate(230%) contrast(106%);
+  border: 1.5px solid rgba(255, 255, 255, 0.56);
   box-shadow:
-    0 22px 50px -16px rgba(15, 23, 42, 0.5),
-    0 8px 28px -12px rgba(249, 115, 22, 0.42),
-    0 8px 28px -12px rgba(16, 185, 129, 0.38),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.52),
-    inset 0 -1.5px 0 rgba(16, 185, 129, 0.25);
+    0 26px 60px -16px rgba(2, 6, 23, 0.48),
+    -14px 12px 42px -12px rgba(249, 115, 22, 0.62),
+    14px 12px 42px -12px rgba(16, 185, 129, 0.58),
+    inset 0 2px 1px rgba(255, 255, 255, 0.72),
+    inset 0 -2px 12px rgba(52, 211, 153, 0.42),
+    inset 2px 0 20px rgba(253, 186, 116, 0.42),
+    inset -2px 0 20px rgba(110, 231, 183, 0.36);
+}
+
+.liquid-glass-orange-green::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(172deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.14) 28%, rgba(255, 255, 255, 0.02) 48%, transparent 56%),
+    radial-gradient(80% 55% at 50% 0%, rgba(255, 255, 255, 0.32) 0%, transparent 72%),
+    radial-gradient(65% 45% at 50% 105%, rgba(167, 243, 208, 0.28) 0%, transparent 70%);
+  z-index: 1;
+}
+
+.liquid-glass-orange-green::after {
+  content: '';
+  position: absolute;
+  top: -25%;
+  bottom: -25%;
+  left: 0;
+  width: 42%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 237, 213, 0.12) 22%,
+    rgba(255, 255, 255, 0.34) 50%,
+    rgba(209, 250, 229, 0.16) 78%,
+    transparent 100%
+  );
+  animation: liquidCausticSweep 6.2s ease-in-out infinite;
+  z-index: 2;
 }
 
 @keyframes liquidScreenShimmer {
